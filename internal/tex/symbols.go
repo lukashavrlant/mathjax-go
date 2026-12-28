@@ -115,36 +115,19 @@ var operatorSymbols = map[string]symbolDef{
 	"colon": op(":", mml.TeXClassPunct),
 }
 
-var functionNames = func() map[string]string {
-	names := map[string]string{
-		"arccos": "arccos", "arcsin": "arcsin", "arctan": "arctan", "arg": "arg",
-		"cos": "cos", "cosh": "cosh", "cot": "cot", "coth": "coth", "csc": "csc",
-		"deg": "deg", "det": "det", "dim": "dim", "exp": "exp", "gcd": "gcd",
-		"hom": "hom", "inf": "inf", "ker": "ker", "lg": "lg", "lim": "lim",
-		"liminf": "lim\u2006inf", "limsup": "lim\u2006sup", "ln": "ln", "log": "log",
-		"max": "max", "min": "min", "Pr": "Pr", "sec": "sec", "sin": "sin",
-		"sinh": "sinh", "sup": "sup", "tan": "tan", "tanh": "tanh",
-		"injlim": "inj lim", "projlim": "proj lim",
-	}
-	// matweb: balíček physics náš MathJax nenačítá.
-	return names
-}()
+var functionNames = map[string]string{
+	"arccos": "arccos", "arcsin": "arcsin", "arctan": "arctan", "arg": "arg",
+	"cos": "cos", "cosh": "cosh", "cot": "cot", "coth": "coth", "csc": "csc",
+	"deg": "deg", "det": "det", "dim": "dim", "exp": "exp", "gcd": "gcd",
+	"hom": "hom", "inf": "inf", "ker": "ker", "lg": "lg", "lim": "lim",
+	"liminf": "lim\u2006inf", "limsup": "lim\u2006sup", "ln": "ln", "log": "log",
+	"max": "max", "min": "min", "Pr": "Pr", "sec": "sec", "sin": "sin",
+	"sinh": "sinh", "sup": "sup", "tan": "tan", "tanh": "tanh",
+	"injlim": "inj lim", "projlim": "proj lim",
+}
 
 var simpleMacros = map[string]string{
-	" ":      "\\text{ }",
-	"qc":     "\\qqtext*{,}",
-	"qcomma": "\\qqtext*{,}",
-	// Physics convenience names are macros, so their core and fence commands
-	// are resolved through the active command maps during expansion.
-	"pmqty":  "\\mqty(#1)",
-	"Pmqty":  "\\mqty*(#1)",
-	"bmqty":  "\\mqty[#1]",
-	"vmqty":  "\\mqty|#1|",
-	"spmqty": "\\smqty(#1)",
-	"sPmqty": "\\smqty*(#1)",
-	"sbmqty": "\\smqty[#1]",
-	"svmqty": "\\smqty|#1|",
-
+	" ": "\\text{ }",
 	// AMS variable limits expand through the active decoration and token maps.
 	"varliminf":  "\\mathop{\\underline{\\mmlToken{mi}{lim}}}",
 	"varlimsup":  "\\mathop{\\overline{\\mmlToken{mi}{lim}}}",
@@ -152,13 +135,11 @@ var simpleMacros = map[string]string{
 	"varprojlim": "\\mathop{\\underleftarrow{\\mmlToken{mi}{lim}}}",
 
 	"boxed":     "\\fbox{$\\displaystyle{#1}$}",
-	"Residue":   "\\mathrm{Res}",
 	"mathstrut": "\\vphantom{(}",
 	"pmb":       "\\rlap{#1}\\kern1px{#1}",
 	"TeX":       "T\\kern-.14em\\lower.5ex{E}\\kern-.115em X",
 	"LaTeX":     "L\\kern-.325em\\raise.21em{\\scriptstyle{A}}\\kern-.17em\\TeX",
 	"skew":      "{{#2{#3\\mkern#1mu}\\mkern-#1mu}{}}",
-	"flatfrac":  "\\left.#1\\middle/#2\\right.",
 	"stackrel":  "\\mathrel{\\mathop{#2}\\limits^{#1}}",
 	"stackbin":  "\\mathbin{\\mathop{#2}\\limits^{#1}}",
 	"pmod":      "\\pod{\\mmlToken{mi}{mod}\\kern 6mu #1}",
@@ -169,6 +150,9 @@ var simpleMacros = map[string]string{
 	"implies":   "\\;\\Longrightarrow\\;",
 	"impliedby": "\\;\\Longleftarrow\\;",
 	"substack":  "\\begin{subarray}{c}#1\\end{subarray}",
+	"bra":       "{\\langle {#1} \\vert}",
+	"ket":       "{\\vert {#1} \\rangle}",
+	"ketbra":    "{\\vert {#1} \\rangle\\langle {#2} \\vert}",
 	"Bra":       "{\\left\\langle {#1} \\right\\vert}",
 	"Ket":       "{\\left\\vert {#1} \\right\\rangle}",
 	"Ketbra":    "{\\left\\vert {#1} \\right\\rangle\\left\\langle {#2} \\right\\vert}",
@@ -176,10 +160,6 @@ var simpleMacros = map[string]string{
 	"crampedsubstack": "\\begin{crampedsubarray}{c}#1\\end{crampedsubarray}",
 	// Keep bigtimes as a macro so authored formatter definitions stay active.
 	"bigtimes": "\\mathop{\\Large\\kern-.1em\\boldsymbol{\\times}\\kern-.1em}",
-	// Physics determinant aliases preserve ordinary macro expansion and lookup.
-	"matrixdeterminant": "\\vmqty{#1}",
-	"mdet":              "\\vmqty{#1}",
-	"smdet":             "\\svmqty{#1}",
 	// Mhchem's equilibrium arrows are ordinary TeX macros, including when
 	// emitted by the chemistry state machine.
 	"longrightleftharpoons": "\\stackrel{\\textstyle{-}\\!\\!{\\rightharpoonup}}{\\smash{{\\leftharpoondown}\\!\\!{-}}}",

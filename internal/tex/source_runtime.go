@@ -153,16 +153,6 @@ func sourceInt(value any) (int, bool) {
 	return 0, false
 }
 
-func sourceString(value any) (string, bool) {
-	valueString, ok := value.(string)
-	return valueString, ok
-}
-
-func sourceBool(value any) (bool, bool) {
-	valueBool, ok := value.(bool)
-	return valueBool, ok
-}
-
 func sourceHandler(value any) (string, mjSourceList, bool) {
 	switch value := value.(type) {
 	case string:

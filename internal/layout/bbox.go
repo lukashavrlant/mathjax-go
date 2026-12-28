@@ -63,14 +63,6 @@ func (b *BBox) Clean() {
 	}
 }
 
-// Rescale multiplies the three geometric dimensions. It intentionally does
-// not modify spaces or scale metadata, matching MathJax 3.2.2.
-func (b *BBox) Rescale(scale float64) {
-	b.W *= scale
-	b.H *= scale
-	b.D *= scale
-}
-
 // Combine expands b to include child at offset (x,y).
 func (b *BBox) Combine(child *BBox, x, y float64) {
 	scale := child.RScale

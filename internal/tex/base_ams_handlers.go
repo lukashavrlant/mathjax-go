@@ -140,25 +140,12 @@ func amsGenfracStyleIndex(style string) (int, bool) {
 	return value, true
 }
 
-// amsFixedFencePalette ports ParseUtil.mathPalette.  MathChoice selects bigg
-// in display style and big in text, script, and scriptscript styles during
-// the inherited-attribute pass.
-func amsFixedFencePalette(character string, class mml.TeXClass) *mml.Node {
-	return amsFixedFencePaletteWithToken(character, class, token)
-}
-
 func amsFixedFencePaletteWithToken(character string, class mml.TeXClass, makeToken func(string, string) *mml.Node) *mml.Node {
 	display := amsFixedFenceWithToken(character, class, "2.047em", makeToken)
 	text := amsFixedFenceWithToken(character, class, "1.2em", makeToken)
 	script := amsFixedFenceWithToken(character, class, "1.2em", makeToken)
 	scriptScript := amsFixedFenceWithToken(character, class, "1.2em", makeToken)
 	return node("MathChoice", display, text, script, scriptScript)
-}
-
-// amsFixedFence ports BaseMethods.MakeBig.  The sizes preserve JavaScript's
-// source truncation after multiplying by P_HEIGHT (1.2/.85).
-func amsFixedFence(character string, class mml.TeXClass, size string) *mml.Node {
-	return amsFixedFenceWithToken(character, class, size, token)
 }
 
 func amsFixedFenceWithToken(character string, class mml.TeXClass, size string, makeToken func(string, string) *mml.Node) *mml.Node {
@@ -222,15 +209,6 @@ func (p *parser) amsOperatorName(name string) ([]*mml.Node, error) {
 	if result.Kind != "mi" {
 		result = node("TeXAtom", result)
 	}
-	// HandleOperatorName reparses in an explicit normal-font environment.
-	// That environment suppresses Physics' vector token factory, including
-	// for fixed-symbol tokens whose own variant is not replaced by normal.
-	result.Walk(func(n *mml.Node) bool {
-		if origin, _ := n.Property(vectorFactoryToken); origin == true {
-			n.SetProperty(vectorFactoryDone, true)
-		}
-		return true
-	})
 	result.TeXClass = mml.TeXClassOp
 	// The primary TeXAtom constructor owns texClass before the final writes.
 	// A singular mi receives those properties in the handler's source order.

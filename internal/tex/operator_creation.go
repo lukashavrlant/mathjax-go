@@ -74,10 +74,6 @@ func (p *parser) leftRightFenced(open string, content *mml.Node, close string, s
 	return n
 }
 
-func (p *parser) physicsNabla() *mml.Node {
-	return physicsNablaWithOperator(p.operator)
-}
-
 func (p *parser) empheqTopRowTable(original *mml.Node) *mml.Node {
 	return empheqCopiedTopRowTable(p.copyNode(original))
 }
@@ -95,18 +91,6 @@ func (p *parser) lookupMJSourceSymbol(name string) (*mml.Node, bool) {
 		}
 	}
 	return p.noteMO(n), ok
-}
-
-func (p *parser) physicsFenced(open string, content *mml.Node, close string, stretchy bool) *mml.Node {
-	n := p.fenced(open, content, close, stretchy)
-	n.TeXClass = mml.TeXClassInner
-	return n
-}
-
-// AutoOpen fences use the node factory; changing to p.token would alter the
-// accepted construction. Content has already supplied its own creation events.
-func (p *parser) autoOpenFence(text string, class mml.TeXClass) *mml.Node {
-	return p.noteMO(autoOpenFence(text, class))
 }
 
 func (p *parser) normalizeDecorationBase(base *mml.Node) *mml.Node {

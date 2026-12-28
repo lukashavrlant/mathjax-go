@@ -19,7 +19,7 @@ func (p *parser) braket(name string) ([]*mml.Node, error) {
 	if p.pos == len(p.source) {
 		return nil, texError("MissingArgFor", "Missing argument for %s", "\\"+name)
 	}
-	item := &braketItem{stretchy: name != "set", single: true, barmax: -1}
+	item := &braketItem{stretchy: name == "Braket" || name == "Set", single: true, barmax: -1}
 	open, close := "⟨", "⟩"
 	if name == "Set" || name == "set" {
 		open, close = "{", "}"

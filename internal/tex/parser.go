@@ -132,9 +132,6 @@ type parser struct {
 	operatorLetters       bool
 	noAutoOP              bool
 	fontExplicitEmpty     bool
-	vectorFactory         bool
-	vectorFont            string
-	vectorStar            bool
 	vectorAlias           bool
 	genfracPalette        bool
 	starMacroChildren     bool
@@ -182,26 +179,14 @@ func (p *parser) parseRowWithPrefix(terminator byte, stopRight bool, prefix []*m
 		p.environmentRow = environmentRow
 		p.ordinaryArray = ordinaryArray
 	}()
-	return p.parseRowContinuation(terminator, stopRight, false, nil, "", prefix)
+	return p.parseRowContinuation(terminator, stopRight, false, "", prefix)
 }
 
 // parseRowWithInfix retains an OverItem across denominator and declaration
 // continuations of the same logical row. Real groups and subparsers enter via
 // parseRow, so they cannot inherit an outer row's pending fraction.
 func (p *parser) parseRowWithInfix(terminator byte, stopRight, infixPending bool) ([]*mml.Node, string, error) {
-	return p.parseRowWithAutoOpen(terminator, stopRight, infixPending, nil)
-}
-
-// Only a direct AutoOpen recipient may consume its matching AutoClose item.
-// Local style frames and the denominator continuation retain those barriers;
-// SetFont changes the environment without adding a stack item.
-func (p *parser) parseRowWithAutoOpen(terminator byte, stopRight, infixPending bool, auto *derivativeAutoOpen) ([]*mml.Node, string, error) {
-	if auto != nil {
-		owner, environmentRow, ordinaryArray := p.braketOwner, p.environmentRow, p.ordinaryArray
-		p.braketOwner, p.environmentRow, p.ordinaryArray = nil, nil, nil
-		defer func() { p.braketOwner, p.environmentRow, p.ordinaryArray = owner, environmentRow, ordinaryArray }()
-	}
-	return p.parseRowContinuation(terminator, stopRight, infixPending, auto, "", nil)
+	return p.parseRowContinuation(terminator, stopRight, infixPending, "", nil)
 }
 
 type rowStyleFrame struct {
@@ -211,14 +196,14 @@ type rowStyleFrame struct {
 
 // pendingFont continues a SetFont in this logical row across OverItem. Real
 // groups and child parsers still enter through the ordinary row entry points.
-func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending bool, auto *derivativeAutoOpen, pendingFont string, prefix []*mml.Node) ([]*mml.Node, string, error) {
+func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending bool, pendingFont string, prefix []*mml.Node) ([]*mml.Node, string, error) {
 	owner := p.braketOwner
 	defer func() { p.braketOwner = owner }()
-	vectorFont, vectorStar, activeFont := p.vectorFont, p.vectorStar, p.activeFont
+	activeFont := p.activeFont
 	fontExplicitEmpty := p.fontExplicitEmpty
 	activeColor := p.activeColor
 	defer func() {
-		p.vectorFont, p.vectorStar, p.activeFont = vectorFont, vectorStar, activeFont
+		p.activeFont = activeFont
 		p.fontExplicitEmpty = fontExplicitEmpty
 		p.activeColor = activeColor
 	}()
@@ -248,55 +233,51 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 	pendingFunction := false
 	functionOffset := 0
 	var deliveryErr error
-	var deliverFinal func([]finalItem)
+	var deliverFinal func([]*mml.Node)
 	var finishFunction func(bool)
-	deliverFinal = func(items []finalItem) {
+	deliverFinal = func(items []*mml.Node) {
 		for len(items) != 0 {
 			if deliveryErr != nil {
-				return
-			}
-			if auto != nil && auto.closed {
-				auto.trailing = append(auto.trailing, items...)
 				return
 			}
 			incoming := items[0]
 			items = items[1:]
 			if nonscript {
 				nonscript = false
-				incoming.node = p.nonscriptSpace(incoming.node)
+				incoming = p.nonscriptSpace(incoming)
 			}
 			if pending != nil {
 				completed := pending.finish()
 				pending = nil
-				items = append([]finalItem{{node: completed}, incoming}, items...)
+				items = append([]*mml.Node{completed, incoming}, items...)
 				continue
 			}
 			if bool(negation) {
 				negation = false
-				if !applyNotToken(incoming.node) {
-					items = append([]finalItem{{node: notFallback()}, incoming}, items...)
+				if !applyNotToken(incoming) {
+					items = append([]*mml.Node{notFallback(), incoming}, items...)
 					continue
 				}
 				// Not mutates and replays this same MmlItem, including autoclose.
 			}
 			if dots.active() {
-				selected := dots.apply([]*mml.Node{incoming.node})[0]
-				items = append([]finalItem{{node: selected}, incoming}, items...)
+				selected := dots.apply([]*mml.Node{incoming})[0]
+				items = append([]*mml.Node{selected, incoming}, items...)
 				continue
 			}
 			if pendingFunction {
 				if len(nodes) == functionOffset {
 					// BaseItem stores the first final item of an empty FnItem;
 					// its item properties do not survive that storage.
-					nodes = append(nodes, incoming.node)
+					nodes = append(nodes, incoming)
 					continue
 				}
 				function := nodes[functionOffset:]
 				nodes = nodes[:functionOffset]
 				pendingFunction = false
-				outputs := finalItems(function)
-				if !suppressesFunctionApplication(incoming.node) {
-					outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone)})
+				outputs := presentNodes(function)
+				if !suppressesFunctionApplication(incoming) {
+					outputs = append(outputs, p.operator("\u2061", mml.TeXClassNone))
 				}
 				outputs = append(outputs, incoming)
 				items = append(outputs, items...)
@@ -309,15 +290,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				items = append(frame.item.applyFinal(incoming), items...)
 				continue
 			}
-			if auto != nil && len(styles) == 0 && auto.accept(incoming) {
-				// Complete the close-time child while this owner's lexical
-				// environment is still current. Remaining replacement items
-				// are delivered outside, after the completed fenced result.
-				deliveryErr = auto.parseRight(p)
-				auto.trailing = append(auto.trailing, items...)
-				return
-			}
-			nodes = append(nodes, incoming.node)
+			nodes = append(nodes, incoming)
 		}
 	}
 	finishFunction = func(apply bool) {
@@ -327,19 +300,19 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 		function := nodes[functionOffset:]
 		nodes = nodes[:functionOffset]
 		pendingFunction = false
-		outputs := finalItems(function)
+		outputs := presentNodes(function)
 		if apply && len(function) != 0 {
-			outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone)})
+			outputs = append(outputs, p.operator("\u2061", mml.TeXClassNone))
 		}
 		deliverFinal(outputs)
 	}
-	finishNot := func() { deliverFinal(finalItems(negation.finish())) }
-	finishDots := func() { deliverFinal(finalItems(dots.finish())) }
+	finishNot := func() { deliverFinal(presentNodes(negation.finish())) }
+	finishDots := func() { deliverFinal(presentNodes(dots.finish())) }
 	finishPrime := func() {
 		if pending != nil {
 			completed := pending.finish()
 			pending = nil
-			deliverFinal([]finalItem{{node: completed}})
+			deliverFinal([]*mml.Node{completed})
 		}
 	}
 	finishPending := func() {
@@ -380,19 +353,18 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 		}
 		return nil
 	}
-	prepareFinal := func(items []finalItem) {
+	prepareFinal := func(items []*mml.Node) {
 		for _, item := range items {
 			if pendingFont != "" {
-				applyScopedMathVariant(item.node, pendingFont)
+				applyScopedMathVariant(item, pendingFont)
 			}
-			p.applyVectorFactory(item.node)
 		}
 	}
 	appendNodes := func(created []*mml.Node, namedFunction bool) {
 		if len(created) == 0 {
 			return
 		}
-		items := finalItems(created)
+		items := presentNodes(created)
 		prepareFinal(items)
 		if namedFunction {
 			// An FnItem is not final MML. Earlier pending items reduce
@@ -409,12 +381,9 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 		}
 		deliverFinal(items)
 	}
-	for p.pos < len(p.source) || p.pendingCell != nil || p.pendingEnvironmentEnd != nil || deliveryErr != nil || auto != nil && auto.closed {
+	for p.pos < len(p.source) || p.pendingCell != nil || p.pendingEnvironmentEnd != nil || deliveryErr != nil {
 		if deliveryErr != nil {
 			return nil, "", deliveryErr
-		}
-		if auto != nil && auto.closed {
-			return nodes, "", nil
 		}
 		if p.cdEntryStopped {
 			break // A completed single Braket returns the same closing Entry.
@@ -460,11 +429,11 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 					styles = styles[:len(styles)-1]
 					nodes = append(frame.prefix, nodes...)
 					reducePositions()
-				case infixPending || terminator != 0 && !(p.matrixClose && p.ordinaryArray != nil && p.ordinaryArray.begin == nil) || stopRight || auto != nil || owner != nil:
-					// Braket and AutoOpen override toMml with an explicit
-					// fenced row. Their caller checks that completed result;
+				case infixPending || terminator != 0 && !(p.matrixClose && p.ordinaryArray != nil && p.ordinaryArray.begin == nil) || stopRight || owner != nil:
+					// Braket overrides toMml with an explicit fenced row.
+					// Its caller checks that completed result;
 					// an Over above either still owns these raw nodes.
-					if infixPending || auto == nil && owner == nil {
+					if infixPending || owner == nil {
 						if err := mathtoolsSpreadPending(nodes); err != nil {
 							return nil, "", err
 						}
@@ -519,7 +488,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			if p.matrixClose && terminator != 0 {
 				return nil, "", texError("MissingCloseBrace", "Missing close brace")
 			}
-			if terminator != 0 || stopRight || auto != nil || owner != nil {
+			if terminator != 0 || stopRight || owner != nil {
 				return nil, "", item.extra()
 			}
 			if p.ordinaryArray != nil {
@@ -545,7 +514,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				return nodes, "", nil
 			}
 			p.pendingCell = nil
-			if p.cdArrayEntry && !stopRight && auto == nil && owner == nil {
+			if p.cdArrayEntry && !stopRight && owner == nil {
 				p.stoppedCell, p.cdEntryStopped = item, true
 				return nodes, "", nil
 			}
@@ -568,7 +537,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			return nodes, "", nil
 		}
 		p.braketOwner = owner
-		if len(styles) != 0 || pending != nil || bool(negation) || dots.active() || pendingFunction || nonscript || auto != nil || len(positions) != 0 {
+		if len(styles) != 0 || pending != nil || bool(negation) || dots.active() || pendingFunction || nonscript || len(positions) != 0 {
 			p.braketOwner = nil // An intervening stack item owns this token.
 		}
 		c := p.source[p.pos]
@@ -606,7 +575,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			_, registeredDelimiter := p.state.pairedDelimiters[name]
 			registered := registeredMacro || registeredDelimiter
 			if (name == "shoveleft" || name == "shoveright") && !registered {
-				if p.arrayCell == nil || !p.arrayCell.multline || owner != nil || auto != nil || infixPending ||
+				if p.arrayCell == nil || !p.arrayCell.multline || owner != nil || infixPending ||
 					len(styles) != 0 || len(positions) != 0 || pending != nil || bool(negation) || dots.active() || pendingFunction || nonscript {
 					return nil, "", texError("CommandOnlyAllowedInEnv", "\\%s only allowed in %s environment", name, "multline")
 				}
@@ -620,7 +589,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				continue
 			}
 			if isMathtoolsArrayCommand(name) && !registered {
-				actualArray := p.arrayCell != nil && owner == nil && auto == nil && !infixPending &&
+				actualArray := p.arrayCell != nil && owner == nil && !infixPending &&
 					len(styles) == 0 && len(positions) == 0 && pending == nil &&
 					!bool(negation) && !dots.active() && !pendingFunction && !nonscript
 				star, guardName := false, name
@@ -685,7 +654,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				continue
 			}
 			if isHLine(name) && !registered {
-				if p.arrayCell == nil || p.arrayCell.rules == nil || owner != nil || auto != nil || infixPending ||
+				if p.arrayCell == nil || p.arrayCell.rules == nil || owner != nil || infixPending ||
 					len(styles) != 0 || len(positions) != 0 || pending != nil ||
 					bool(negation) || dots.active() || pendingFunction || nonscript ||
 					p.arrayCell.offset+len(nodes) != 0 {
@@ -697,7 +666,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			if isHFill(name) && !registered {
 				// HFill requires the actual top item to be ArrayItem. Pending
 				// items and real child scopes reject it before reduction.
-				if p.arrayCell == nil || owner != nil || auto != nil || infixPending ||
+				if p.arrayCell == nil || owner != nil || infixPending ||
 					len(styles) != 0 || len(positions) != 0 || pending != nil ||
 					bool(negation) || dots.active() || pendingFunction || nonscript {
 					return nil, "", unsupportedHFill(name)
@@ -716,8 +685,8 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				if closeErr := closeStyles(); closeErr != nil {
 					return nil, "", closeErr
 				}
-				if auto != nil || !stopRight {
-					if auto == nil && p.matrixClose {
+				if !stopRight {
+					if p.matrixClose {
 						return nil, "", texError("MissingCloseBrace", "Missing close brace")
 					}
 					if name == "middle" {
@@ -741,11 +710,6 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				fraction, right, err := p.finishInfixFraction(name, nodes, spec, terminator, stopRight, infixPending, pendingFont)
 				if err != nil {
 					return nil, "", err
-				}
-				if auto != nil {
-					if p.pendingCell == nil && p.pendingEnvironmentEnd == nil {
-						return nil, "", auto.stopError()
-					}
 				}
 				if p.environmentPopped {
 					p.environmentPopped = false
@@ -793,7 +757,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				if p.arrayCell != nil {
 					p.arrayCell.offset += len(nodes)
 				}
-				rest, right, err := p.parseRowWithAutoOpen(terminator, stopRight, infixPending, auto)
+				rest, right, err := p.parseRowWithInfix(terminator, stopRight, infixPending)
 				if p.arrayCell != nil {
 					p.arrayCell.offset -= len(nodes)
 				}
@@ -803,8 +767,6 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 					return nil, "", err
 				}
 				applyScopedMathVariant(row(rest, true), variant)
-				// This continuation used the same AutoOpen recipient. Its
-				// final items have already been observed; only assemble them.
 				nodes = append(nodes, rest...)
 				return nodes, right, nil
 			}
@@ -893,24 +855,6 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				nonscript = true
 			}
 			appendNodes(result.nodes, result.namedFunction)
-			tail, err := result.afterNode.completeAfter(p, func() {
-				// An actual AutoOpen is a non-MML open successor. It settles
-				// Prime/Not/Dots and consumes Nonscript, but a waiting Fn or
-				// Position remains until a final MML item is delivered.
-				final := pending != nil || bool(negation) || dots.active()
-				nonscript = false
-				finishPrime()
-				finishNot()
-				finishDots()
-				if final {
-					reducePositions()
-				}
-			})
-			if err != nil {
-				return nil, "", err
-			}
-			appendNodes(tail, false)
-			deliverFinal(result.afterNode.takeTrailing())
 			continue
 		}
 
@@ -932,7 +876,6 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 		case '^', '_':
 			p.pos++
 			var err error
-			var after *derivativeAutoOpen
 			var trailing []*mml.Node
 			if bool(negation) || dots.active() || nonscript {
 				// Stack.Prev sees an empty NotItem/DotsItem, not the preceding
@@ -941,10 +884,10 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				finishDots()
 				nonscript = false
 				var scriptNodes []*mml.Node
-				scriptNodes, pendingFont, trailing, after, err = p.attachScriptWithFont(nil, c, pendingFont)
+				scriptNodes, pendingFont, trailing, err = p.attachScriptWithFont(nil, c, pendingFont)
 				nodes = append(nodes, scriptNodes...)
 			} else if pending == nil {
-				nodes, pendingFont, trailing, after, err = p.attachScriptWithFont(nodes, c, pendingFont)
+				nodes, pendingFont, trailing, err = p.attachScriptWithFont(nodes, c, pendingFont)
 			} else {
 				var script *mml.Node
 				p.scriptInitialLookahead()
@@ -952,7 +895,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				var attachment *scriptAttachment
 				attachment, err = prepareScriptAttachment(pending.base, c, limitsTruthy(moves))
 				if err == nil {
-					script, pendingFont, trailing, after, err = p.parseScriptArgument(attachment, pendingFont)
+					script, pendingFont, trailing, err = p.parseScriptArgument(attachment, pendingFont)
 				}
 				if err == nil {
 					var result *mml.Node
@@ -975,14 +918,8 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				reducePositions()
 			}
 			// Complete the script (and its pending position) before delivering
-			// subsequent final items, then start any following AutoOpen item.
+			// subsequent final items.
 			appendNodes(trailing, false)
-			tail, err := after.completeAfter(p, nil)
-			if err != nil {
-				return nil, "", err
-			}
-			appendNodes(tail, false)
-			deliverFinal(after.takeTrailing())
 		case '\'', 0xE2: // Only ASCII apostrophe and U+2019 enter Prime.
 			if isPrimeRune(p.peekRune()) {
 				p.consumeRune()
@@ -1016,7 +953,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			// Cases.Entry tests its actual ArrayItem before reducing pending
 			// items. Base cases performs a different, post-Push test.
 			numCasesText := p.arrayCell != nil && p.arrayCell.numCases &&
-				owner == nil && auto == nil && !infixPending &&
+				owner == nil && !infixPending &&
 				len(styles) == 0 && len(positions) == 0 && pending == nil &&
 				!bool(negation) && !dots.active() && !pendingFunction && !nonscript
 			p.pendingCell = &cellItem{name: "&", numCasesText: numCasesText}
@@ -1027,14 +964,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 			if err != nil {
 				return nil, "", err
 			}
-			item := finalItem{node: created}
-			// Only Physics' registered raw-character handlers create a
-			// marked MmlItem. Command-produced identical mo stays unmarked.
-			if c == ')' || c == ']' || c == '|' {
-				item.autoclose = c
-			}
-			prepareFinal([]finalItem{item})
-			deliverFinal([]finalItem{item})
+			appendNodes([]*mml.Node{created}, false)
 		}
 	}
 	// AmsCdMethods.cell reads the actual stack top. ArrayItem supplies
@@ -1055,9 +985,6 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 	}
 	if p.environmentRow != nil && p.environmentRow.stream && !p.environmentRow.closed {
 		return nil, "", p.environmentRow.missing()
-	}
-	if auto != nil {
-		return nil, "", auto.stopError()
 	}
 	if p.matrixClose && p.ordinaryArray != nil && p.ordinaryArray.begin == nil && terminator != 0 {
 		return nil, "", texError("MissingCloseBrace", "Missing close brace")
@@ -1144,7 +1071,6 @@ func (p *parser) parseCharacter() *mml.Node {
 				}
 				// Other's range override follows the creating token factory.
 				// Its existing done marker prevents a second vector application.
-				p.applyVectorFactory(n)
 				return ambientLiteralToken(n, r)
 			}
 		}
@@ -1160,15 +1086,13 @@ func (p *parser) parseCharacter() *mml.Node {
 		}
 		return ambientLiteralToken(token("mn", p.source[start:p.pos]), r)
 	}
-	// The selected package closure installs two character-map overrides ahead
-	// of BaseConfiguration.Other. Mathtools consults the current centered-colon
-	// option at character dispatch, and Physics' AutoClose
-	// creates a non-stretchy closer.  Neither node is placed on Base's
-	// fixStretchy list, so retaining the marker is observable in copied trees.
+	// Two character maps come before BaseConfiguration.Other: Mathtools
+	// consults the centered-colon option, and BraketMethods.Bar creates a
+	// non-stretchy bar. Neither node is placed on Base's fixStretchy list, so
+	// retaining the marker is observable in copied trees.
 	if r == ':' {
 		return p.mathtoolsCenterColon(true, false, false)
 	}
-	// matweb: bez physics je svislice BraketMethods.Bar a závorky jdou přes Other.
 	if r == '|' {
 		return p.operator("|", mml.TeXClassOrd, "stretchy", false)
 	}
@@ -1202,7 +1126,6 @@ func (p *parser) parseCharacter() *mml.Node {
 	}
 	// Other's creation font applies to every kind, including mtext; its
 	// range override follows the creating token factory.
-	p.applyVectorFactory(other)
 	other = ambientLiteralToken(other, r)
 	if kind == "mo" {
 		// Other records only operators for the fixStretchy postfilter.
@@ -1213,17 +1136,7 @@ func (p *parser) parseCharacter() *mml.Node {
 	return other
 }
 
-func (p *parser) attachScript(nodes []*mml.Node, marker byte) ([]*mml.Node, error) {
-	result, _, trailing, after, err := p.attachScriptWithFont(nodes, marker, "")
-	if err != nil {
-		return nil, err
-	}
-	result = append(result, trailing...)
-	tail, err := after.complete(p)
-	return append(result, tail...), err
-}
-
-func (p *parser) attachScriptWithFont(nodes []*mml.Node, marker byte, font string) ([]*mml.Node, string, []*mml.Node, *derivativeAutoOpen, error) {
+func (p *parser) attachScriptWithFont(nodes []*mml.Node, marker byte, font string) ([]*mml.Node, string, []*mml.Node, error) {
 	var base *mml.Node
 	if len(nodes) == 0 {
 		base = token("mi", "")
@@ -1239,15 +1152,15 @@ func (p *parser) attachScriptWithFont(nodes []*mml.Node, marker byte, font strin
 	p.scriptInitialLookahead()
 	attachment, err := prepareScriptAttachment(base, marker, moveLimits)
 	if err != nil {
-		return nil, font, nil, nil, err
+		return nil, font, nil, err
 	}
-	script, font, trailing, after, err := p.parseScriptArgument(attachment, font)
+	script, font, trailing, err := p.parseScriptArgument(attachment, font)
 	if err != nil {
-		return nil, font, nil, nil, err
+		return nil, font, nil, err
 	}
 	if p.environmentPopped {
 		p.environmentPopped = false
-		return append(nodes, script), font, trailing, after, nil
+		return append(nodes, script), font, trailing, nil
 	}
 	result := attachment.fill(script)
 	result.Flags.Embellished = base.Flags.Embellished
@@ -1256,39 +1169,10 @@ func (p *parser) attachScriptWithFont(nodes []*mml.Node, marker byte, font strin
 	if hasMoves {
 		result.SetProperty("movesupsub", moves)
 	}
-	return append(nodes, result), font, trailing, after, nil
-}
-
-func (p *parser) parseOneToken() ([]*mml.Node, error) {
-	result, err := p.parseOneTokenEvent()
-	if err != nil {
-		return nil, err
-	}
-	if result.environmentEnd != nil {
-		return nil, result.environmentEnd.extra()
-	}
-	if result.notItem {
-		result.nodes = append(result.nodes, notFallback())
-	}
-	if result.dotsItem != nil {
-		result.nodes = append(result.nodes, result.dotsItem.finish()...)
-	}
-	tail, err := result.afterNode.complete(p)
-	return append(result.nodes, tail...), err
-}
-
-func (p *parser) parseOneTokenEvent() (commandResult, error) {
-	return p.parseOneTokenEventWithCasesBegin(nil)
+	return append(nodes, result), font, trailing, nil
 }
 
 func (p *parser) parseOneTokenEventWithCasesBegin(onBegin func() error) (result commandResult, err error) {
-	defer func() {
-		if err == nil {
-			for _, n := range result.nodes {
-				p.applyVectorFactory(n)
-			}
-		}
-	}()
 	p.skipMathTokenSpaces()
 	if p.pos >= len(p.source) {
 		return result, texError("MissingArgFor", "Missing argument")
@@ -1320,8 +1204,7 @@ func (p *parser) parseArgument(name string) (*mml.Node, error) {
 }
 
 func (p *parser) parseArgumentString(raw string) (*mml.Node, error) {
-	// TexParser.ParseArg always creates a genuine child parser, including
-	// ordinary arguments reached outside a generated Physics expression.
+	// TexParser.ParseArg always creates a genuine child parser.
 	count := p.state.macroCount
 	p.state.macroCount = 0
 	defer func() { p.state.macroCount = count }()
@@ -1352,12 +1235,12 @@ func (p *parser) parseStringWithStackArray(source string, global *parserStackGlo
 // or a nonnil Stack.global does not make a genuine child a continuation.
 func (p *parser) parseStringWithEnvironment(source string, global *parserStackGlobal, end *cdCellEnd, arrayCell *arrayCellState, environment *environmentFrame) (*mml.Node, error) {
 	sub := &parser{environmentOwner: environment, source: source, state: p.state, stackGlobal: global, display: p.display, inRoot: p.inRoot, cdCellEnd: end, arrayCell: arrayCell,
-		activeFont: p.activeFont, activeColor: p.activeColor, vectorFactory: p.vectorFactory,
+		activeFont: p.activeFont, activeColor: p.activeColor,
 		operatorLetters: p.operatorLetters, noAutoOP: p.noAutoOP, fontExplicitEmpty: p.fontExplicitEmpty,
-		vectorFont: p.vectorFont, vectorStar: p.vectorStar, vectorAlias: p.vectorAlias,
+		vectorAlias:    p.vectorAlias,
 		genfracPalette: p.genfracPalette, starMacroChildren: p.starMacroChildren,
 		derivativeChildren: p.derivativeChildren}
-	if p.vectorFactory || p.vectorAlias || p.derivativeChildren {
+	if p.vectorAlias || p.derivativeChildren {
 		sub.multiLetterFont = p.multiLetterFont
 		sub.identifierPattern = p.identifierPattern
 	}
@@ -1384,20 +1267,18 @@ func (p *parser) parseMathFontString(source, variant string, ambientOnly bool) (
 	p.state.macroCount = 0
 	defer func() { p.state.macroCount = count }()
 	sub := &parser{
-		source:             source,
-		state:              p.state,
-		display:            p.display,
-		inRoot:             p.inRoot,
-		multiLetterFont:    variant,
-		activeFont:         variant,
-		activeColor:        p.activeColor,
-		identifierPattern:  identifierPatternLetters,
-		operatorLetters:    p.operatorLetters,
-		noAutoOP:           true,
-		fontExplicitEmpty:  variant == "",
-		vectorFactory:      p.vectorFactory,
-		vectorFont:         p.vectorFont,
-		vectorStar:         p.vectorStar,
+		source:            source,
+		state:             p.state,
+		display:           p.display,
+		inRoot:            p.inRoot,
+		multiLetterFont:   variant,
+		activeFont:        variant,
+		activeColor:       p.activeColor,
+		identifierPattern: identifierPatternLetters,
+		operatorLetters:   p.operatorLetters,
+		noAutoOP:          true,
+		fontExplicitEmpty: variant == "",
+
 		vectorAlias:        p.vectorAlias,
 		genfracPalette:     p.genfracPalette,
 		derivativeChildren: p.derivativeChildren,
@@ -1446,6 +1327,33 @@ func suppressesFunctionApplication(next *mml.Node) bool {
 	}
 	class := core.TeXClass
 	return class == mml.TeXClassBin || class == mml.TeXClassRel || class == mml.TeXClassClose || class == mml.TeXClassPunct
+}
+
+// SideSet, OperatorName and BuildRel create child TexParsers.
+// Configuration remains shared, but the lexical environment is copied and
+// the parser's macro count starts at zero. Only source-proven child-parser
+// boundaries inherit this local policy; sliced same-parser rows do not reset.
+func (p *parser) parseChild(source string) (*mml.Node, error) {
+	count := p.state.macroCount
+	p.state.macroCount = 0
+	defer func() { p.state.macroCount = count }()
+	sub := &parser{source: source, state: p.state, display: p.display, inRoot: p.inRoot, activeColor: p.activeColor,
+		multiLetterFont: p.multiLetterFont, activeFont: p.activeFont,
+		identifierPattern: p.identifierPattern, operatorLetters: p.operatorLetters,
+		noAutoOP: p.noAutoOP, fontExplicitEmpty: p.fontExplicitEmpty,
+
+		vectorAlias:    p.vectorAlias,
+		genfracPalette: p.genfracPalette, starMacroChildren: p.starMacroChildren,
+		derivativeChildren: true}
+	children, _, err := sub.parseRow(0, false)
+	if err != nil {
+		return nil, err
+	}
+	result := row(children, true)
+	if sub.activeFont != "" {
+		applyScopedMathVariant(result, sub.activeFont)
+	}
+	return result, nil
 }
 
 func (p *parser) readArgument(name string, noneOK bool) (string, bool, error) {
@@ -1661,22 +1569,6 @@ func parseInteger(value string, id string) (int, error) {
 	return n, nil
 }
 
-func applyMathVariant(n *mml.Node, variant string) {
-	n.Walk(func(current *mml.Node) bool {
-		if current.Kind == "mi" || current.Kind == "mn" || current.Kind == "mo" {
-			// MmlToken's kept explicit attributes override the surrounding TeX
-			// font environment, as in the pinned NodeFactory/MmlToken path.
-			if keep, ok := current.Attributes.GetExplicit("mjx-keep-attrs"); ok {
-				if names, ok := keep.(string); ok && strings.Contains(" "+names+" ", " mathvariant ") {
-					return true
-				}
-			}
-			current.Attributes.Set("mathvariant", variant)
-		}
-		return true
-	})
-}
-
 // MathFont and SetFont select the current lexical environment in MathJax.
 // This parser lowers those environments after parsing their contents, so an
 // inner environment has already resolved its tokens when an outer one runs.
@@ -1768,14 +1660,6 @@ type infixFractionSpec struct {
 	open, close string
 }
 
-func (p *parser) infixFraction(name string, left []*mml.Node, terminator byte, stopRight, infixPending bool) (*mml.Node, string, error) {
-	spec, err := p.readInfixSpec(name)
-	if err != nil {
-		return nil, "", err
-	}
-	return p.finishInfixFraction(name, left, spec, terminator, stopRight, infixPending, "")
-}
-
 func (p *parser) readInfixSpec(name string) (infixFractionSpec, error) {
 	spec := infixFractionSpec{attributes: map[string]any{}}
 	if strings.HasSuffix(name, "withdelims") {
@@ -1812,7 +1696,7 @@ func (p *parser) finishInfixFraction(name string, left []*mml.Node, spec infixFr
 	if infixPending {
 		return nil, "", texError("AmbiguousUseOf", "Ambiguous use of \\%s", name)
 	}
-	rightNodes, right, err := p.parseRowContinuation(terminator, stopRight, true, nil, pendingFont, nil)
+	rightNodes, right, err := p.parseRowContinuation(terminator, stopRight, true, pendingFont, nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1873,10 +1757,6 @@ func (p *parser) finishInfixFraction(name string, left []*mml.Node, spec infixFr
 	return frac, right, nil
 }
 
-func fenced(open string, content *mml.Node, close string, stretchy bool) *mml.Node {
-	return fencedWithOperator(open, content, close, stretchy, operator)
-}
-
 func fencedWithOperator(open string, content *mml.Node, close string, stretchy bool, makeOperator func(string, mml.TeXClass, ...any) *mml.Node) *mml.Node {
 	children := make([]*mml.Node, 0, 3)
 	openNode := makeOperator(open, mml.TeXClassOpen)
@@ -1895,20 +1775,4 @@ func fencedWithOperator(open string, content *mml.Node, close string, stretchy b
 	closeNode.Attributes.Set("symmetric", true)
 	children = append(children, closeNode)
 	return forcedRow(children, false)
-}
-
-// leftRightFenced records the LeftItem properties that distinguish a
-// \left...\right (and Matrix ArrayItem fence) row from macros that merely
-// emit delimiter tokens, such as physics \qty.
-func leftRightFenced(open string, content *mml.Node, close string, stretchy bool) *mml.Node {
-	n := fenced(open, content, close, stretchy)
-	n.SetProperty("open", open)
-	n.SetProperty("close", close)
-	n.SetProperty("texClass", mml.TeXClassInner)
-	n.TeXClass = mml.TeXClassInner
-	return n
-}
-
-func debugNode(n *mml.Node) string {
-	return fmt.Sprintf("%s(%q)", n.Kind, textContent(n))
 }

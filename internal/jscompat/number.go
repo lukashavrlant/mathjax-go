@@ -19,18 +19,6 @@ import (
 //go:noinline
 func NumberStep(value float64) float64 { return value }
 
-// Round implements ECMAScript Math.round, including negative zero for values
-// in [-0.5, 0).
-func Round(value float64) float64 {
-	if math.IsNaN(value) || math.IsInf(value, 0) || value == 0 || math.Abs(value) >= 1<<52 {
-		return value
-	}
-	if value >= -0.5 && value < 0 {
-		return math.Copysign(0, -1)
-	}
-	return math.Floor(value + 0.5)
-}
-
 // TruthyNumber reports JavaScript truthiness for a Number.
 func TruthyNumber(value float64) bool { return value != 0 && !math.IsNaN(value) }
 
@@ -121,11 +109,6 @@ func Fixed(value float64, digits int) string {
 	}
 	return trimFixed(ToFixed(value, digits))
 }
-
-// TrimFixed removes the trailing zeroes and optional decimal point in a
-// toFixed result, as MathJax does with /\.?0+$/. It is exported for the SVG
-// output package's other fixed-precision helpers.
-func TrimFixed(text string) string { return trimFixed(text) }
 
 func trimFixed(text string) string {
 	if !strings.Contains(text, ".") {

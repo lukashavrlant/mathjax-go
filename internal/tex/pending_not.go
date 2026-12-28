@@ -71,20 +71,3 @@ func (pending *pendingNot) finish() []*mml.Node {
 	*pending = false
 	return []*mml.Node{notFallback()}
 }
-
-func (pending *pendingNot) start() []*mml.Node {
-	nodes := pending.finish()
-	*pending = true
-	return nodes
-}
-
-func (pending *pendingNot) apply(nodes []*mml.Node) []*mml.Node {
-	if !*pending || len(nodes) == 0 {
-		return nodes
-	}
-	*pending = false
-	if applyNotToken(nodes[0]) {
-		return nodes
-	}
-	return append([]*mml.Node{notFallback()}, nodes...)
-}

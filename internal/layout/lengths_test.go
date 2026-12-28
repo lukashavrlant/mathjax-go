@@ -42,10 +42,4 @@ func TestLengthFormatting(t *testing.T) {
 	if got := Em(-1.2345); got != "-1.234em" {
 		t.Errorf("Em = %q", got)
 	}
-	if got := EmRounded(1.03, 16); got != "1.003em" {
-		t.Errorf("EmRounded = %q", got)
-	}
-	if got := PX(.01, 1.25, 16); got != "1.3px" {
-		t.Errorf("PX = %q", got)
-	}
 }

@@ -171,7 +171,7 @@ func (p *parser) continueCasesBegin(begin *environmentFrame, prefix []*mml.Node)
 		p.environmentRow, p.ordinaryArray = previous, array
 		p.arrayCell, p.matrixClose, p.cdArrayEntry, p.braketOwner = cell, matrixClose, entry, braket
 	}()
-	children, _, err := p.parseRowContinuation(0, false, false, nil, "", prefix)
+	children, _, err := p.parseRowContinuation(0, false, false, "", prefix)
 	if err != nil {
 		return nil, err
 	}

@@ -89,11 +89,3 @@ func loadDataImpl() (*Data, error) {
 	}
 	return &Data{Machines: machineTable, Regexes: regexes}, nil
 }
-
-func MustData() *Data {
-	data, err := LoadData()
-	if err != nil {
-		panic(err)
-	}
-	return data
-}

@@ -100,9 +100,6 @@ var variants = [variantCount]Variant{
 	indexTeXVariant:          TeXVariant,
 }
 
-// Variants returns the canonical variants in MathJax source order.
-func Variants() []Variant { return append([]Variant(nil), variants[:]...) }
-
 // variantIndex returns the position of variant in variants, which is also its
 // position in the generated glyph tables, or -1 for an unknown variant.
 func variantIndex(variant Variant) int {
@@ -180,21 +177,6 @@ var variantRules = [variantCount]variantRule{
 	indexTeXOldStyle:         {inherit: indexNormal, link: noVariant},
 	indexTeXBoldOldStyle:     {inherit: indexBold, link: noVariant},
 	indexTeXVariant:          {inherit: indexNormal, link: noVariant},
-}
-
-// LookupExact returns only a source-table entry, without variant inheritance
-// or mathematical-alphanumeric remapping.
-func LookupExact(variant Variant, codepoint rune) (Glyph, bool) {
-	index := variantIndex(variant)
-	if index < 0 {
-		return Glyph{}, false
-	}
-	glyph := findGlyph(index, codepoint)
-	if glyph < 0 {
-		return Glyph{}, false
-	}
-	path, content := glyphStringsAt(glyph)
-	return Glyph{Codepoint: codepoint, Variant: variant, Metrics: glyphMetricsAt(glyph), Path: path, Content: content}, true
 }
 
 // The generated tables (data_glyphs_gen.go) hold no pointers: the code points
@@ -350,24 +332,4 @@ func LookupMetrics(variant Variant, codepoint rune) (Metrics, bool) {
 		return Metrics{}, ok
 	}
 	return glyphMetricsAt(found.glyph), true
-}
-
-// LookupPath is a convenience wrapper for SVG code. The boolean reports glyph
-// presence; an empty path is valid for spaces and Content substitutions.
-func LookupPath(variant Variant, codepoint rune) (path, content string, ok bool) {
-	found, ok := locate(variant, codepoint)
-	if !ok || found.glyph < 0 {
-		return "", "", ok
-	}
-	path, content = glyphStringsAt(found.glyph)
-	return path, content, true
-}
-
-// ExactGlyphCount returns the number of entries in the upstream source table.
-func ExactGlyphCount(variant Variant) int {
-	index := variantIndex(variant)
-	if index < 0 {
-		return 0
-	}
-	return int(glyphVariantStart[index+1]) - int(glyphVariantStart[index])
 }

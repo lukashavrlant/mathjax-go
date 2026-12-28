@@ -527,80 +527,6 @@ func finishAMSEqnArrayTable(table *mml.Node, environment string, maximum int) {
 	)
 }
 
-func splitTable(body string) [][]string {
-	rows := [][]string{{}}
-	cellStart := 0
-	depth := 0
-	for i := 0; i < len(body); {
-		switch body[i] {
-		case '{':
-			depth++
-			i++
-		case '}':
-			if depth > 0 {
-				depth--
-			}
-			i++
-		case '\\':
-			if i+1 < len(body) && body[i+1] == '\\' && depth == 0 {
-				rows[len(rows)-1] = append(rows[len(rows)-1], body[cellStart:i])
-				i += 2
-				if i < len(body) && body[i] == '[' {
-					if end := strings.IndexByte(body[i:], ']'); end >= 0 {
-						i += end + 1
-					}
-				}
-				rows = append(rows, []string{})
-				cellStart = i
-				continue
-			}
-			i++
-			if i < len(body) {
-				_, size := utf8.DecodeRuneInString(body[i:])
-				i += size
-			}
-		case '&':
-			if depth == 0 {
-				rows[len(rows)-1] = append(rows[len(rows)-1], body[cellStart:i])
-				cellStart = i + 1
-			}
-			i++
-		default:
-			_, size := utf8.DecodeRuneInString(body[i:])
-			i += size
-		}
-	}
-	rows[len(rows)-1] = append(rows[len(rows)-1], body[cellStart:])
-	return rows
-}
-
-func splitTopLevel(value string, delimiter rune) []string {
-	parts := []string{}
-	start := 0
-	depth := 0
-	for i := 0; i < len(value); {
-		r, size := utf8.DecodeRuneInString(value[i:])
-		if r == '\\' {
-			i += size
-			if i < len(value) {
-				_, nextSize := utf8.DecodeRuneInString(value[i:])
-				i += nextSize
-			}
-			continue
-		}
-		if r == '{' {
-			depth++
-		} else if r == '}' && depth > 0 {
-			depth--
-		} else if r == delimiter && depth == 0 {
-			parts = append(parts, value[start:i])
-			start = i + size
-		}
-		i += size
-	}
-	return append(parts, value[start:])
-}
-
 func matrixDelimiters(environment string) (string, string) {
 	environment = strings.TrimSuffix(environment, "*")
 	switch environment {
@@ -993,32 +919,4 @@ func cdLabel(raw string, start int, delimiter byte) (string, int, error) {
 		}
 	}
 	return "", start, texError("CDMissingArrow", "Missing closing %c for CD arrow", delimiter)
-}
-
-func (p *parser) parseEmpheq(body string) ([]*mml.Node, error) {
-	options, _, err := p.readBrackets(nil)
-	if err != nil {
-		return nil, err
-	}
-	innerEnvRaw, _, err := p.readArgument("empheq", false)
-	if err != nil {
-		return nil, err
-	}
-	innerEnv := strings.TrimSpace(innerEnvRaw)
-	inner := &parser{source: "\\begin{" + innerEnv + "}" + body + "\\end{" + innerEnv + "}", state: p.state, display: p.display}
-	parsed, _, err := inner.parseRow(0, false)
-	if err != nil {
-		return nil, err
-	}
-	content := row(parsed, true)
-	settings := keyvalString(options)
-	if left := settings["left"]; left != "" {
-		open, _ := p.convertDelimiterArgument(left)
-		content = p.fenced(open, content, "", true)
-	}
-	if right := settings["right"]; right != "" {
-		close, _ := p.convertDelimiterArgument(right)
-		content = p.fenced("", content, close, true)
-	}
-	return []*mml.Node{content}, nil
 }

@@ -46,8 +46,6 @@ type ordinaryBeginEnvironment struct {
 	identifierPattern                        identifierPattern
 	operatorLetters, noAutoOP                bool
 	fontExplicitEmpty, inRoot                bool
-	vectorFont                               string
-	vectorStar                               bool
 }
 
 func (p *parser) ordinaryBeginEnvironment() ordinaryBeginEnvironment {
@@ -55,7 +53,6 @@ func (p *parser) ordinaryBeginEnvironment() ordinaryBeginEnvironment {
 		multiLetterFont: p.multiLetterFont, activeFont: p.activeFont, activeColor: p.activeColor,
 		identifierPattern: p.identifierPattern, operatorLetters: p.operatorLetters, noAutoOP: p.noAutoOP,
 		fontExplicitEmpty: p.fontExplicitEmpty, inRoot: p.inRoot,
-		vectorFont: p.vectorFont, vectorStar: p.vectorStar,
 	}
 }
 
@@ -63,7 +60,7 @@ func (env ordinaryBeginEnvironment) restore(p *parser) {
 	p.multiLetterFont, p.activeFont, p.activeColor = env.multiLetterFont, env.activeFont, env.activeColor
 	p.identifierPattern, p.operatorLetters, p.noAutoOP = env.identifierPattern, env.operatorLetters, env.noAutoOP
 	p.fontExplicitEmpty, p.inRoot = env.fontExplicitEmpty, env.inRoot
-	p.vectorFont, p.vectorStar = env.vectorFont, env.vectorStar
+
 }
 
 func (p *parser) ordinaryArrayEnvironment(name string, begin *environmentFrame) ([]*mml.Node, error) {
@@ -206,7 +203,7 @@ func (p *parser) continueOrdinaryBegin(begin *environmentFrame, prefix []*mml.No
 		p.environmentRow, p.ordinaryArray = previous, array
 		p.arrayCell, p.matrixClose, p.cdArrayEntry, p.braketOwner = cell, matrixClose, entry, braket
 	}()
-	children, _, err := p.parseRowContinuation(0, false, false, nil, "", prefix)
+	children, _, err := p.parseRowContinuation(0, false, false, "", prefix)
 	if err != nil {
 		return nil, err
 	}

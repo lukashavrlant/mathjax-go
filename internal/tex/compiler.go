@@ -3,7 +3,7 @@
 
 // Package tex is a source-shaped Go port of MathJax 3.2.2's TeX input jax.
 // It compiles the fixed package set used by D2 (base, AMS, mathtools, AMS-CD,
-// braket, cancel, cases, color, gensymb, mhchem, and physics) into the shared
+// braket, cancel, cases, color, gensymb, and mhchem) into the shared
 // internal MathML tree.
 package tex
 
@@ -73,8 +73,6 @@ func (c *Compiler) Compile(source string, display bool) (*mml.Node, error) {
 		n.RemoveProperty(poppedScriptOrigin)
 		n.RemoveProperty(resolvedFontScope)
 		n.RemoveProperty(ambientFontSource)
-		n.RemoveProperty(vectorFactoryToken)
-		n.RemoveProperty(vectorFactoryDone)
 		n.RemoveProperty(limitsScriptOrigin)
 		return true
 	})

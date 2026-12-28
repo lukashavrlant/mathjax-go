@@ -195,22 +195,6 @@ func (p *parser) equationVDots(name string, flush bool) (*mml.Node, error) {
 	return outer, nil
 }
 
-// Authored and macro-generated Entry tokens use the same parser boundary as
-// CD. Readers can consume an ampersand as an argument without delivering one.
-// Direct EndEntry/EndRow commands keep reading in that parser, preserving its
-// font environment; an actual Entry starts a cell with the cleared Array env.
-func (p *parser) parseEquationRow(cells []string, final bool, appendRow func(*mml.Node) error, tableState ...*equationTableState) error {
-	table := newEquationTableState(appendRow)
-	if len(tableState) != 0 {
-		table = tableState[0]
-	}
-	source := strings.Join(cells, "&")
-	if !final {
-		source += "\\cr"
-	}
-	return p.parseEquationBody(source, table)
-}
-
 func (p *parser) parseEquationBody(source string, table *equationTableState) error {
 	state := &equationRowState{table: table}
 	return p.parseArrayBody(source, arrayBodyOwner{

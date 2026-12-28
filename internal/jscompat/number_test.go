@@ -8,27 +8,6 @@ import (
 	"testing"
 )
 
-func TestRound(t *testing.T) {
-	tests := []struct {
-		input float64
-		want  float64
-	}{
-		{2.5, 3},
-		{-2.5, -2},
-		{2.49, 2},
-		{-2.51, -3},
-	}
-	for _, test := range tests {
-		if got := Round(test.input); got != test.want {
-			t.Errorf("Round(%v) = %v, want %v", test.input, got, test.want)
-		}
-	}
-	negativeZero := Round(-0.25)
-	if negativeZero != 0 || !math.Signbit(negativeZero) {
-		t.Errorf("Round(-0.25) = %v, want negative zero", negativeZero)
-	}
-}
-
 func TestToFixed(t *testing.T) {
 	tests := []struct {
 		input  float64

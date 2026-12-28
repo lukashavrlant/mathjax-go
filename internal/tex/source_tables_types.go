@@ -51,53 +51,6 @@ type mjSourceMap struct {
 	Priority int
 }
 
-type mjSourceHandler struct {
-	Kind string
-	Maps []string
-}
-
-type mjSourceReference struct {
-	Name           string
-	Implementation string
-}
-
-type mjSourcePostprocessor struct {
-	Name     string
-	Priority int
-}
-
-// mjSourceHook preserves the Configuration.create property name separately
-// from the referenced implementation.  They differ for named callbacks such
-// as mathtools' initMathtools and configMathtools functions.
-type mjSourceHook struct {
-	Kind           string
-	Implementation string
-}
-
-// mjSourceExpandable marks option objects wrapped by util/Options.expandable.
-type mjSourceExpandable struct {
-	Value mjSourceObject
-}
-
-// mjSourcePackage preserves the declarative portion of Configuration.create.
-// Hooks name source functions whose imperative behavior is not duplicated in
-// these tables.
-type mjSourcePackage struct {
-	Name            string
-	Source          string
-	Line            int
-	Handlers        []mjSourceHandler
-	Items           []mjSourceReference
-	Tags            []mjSourceReference
-	Fallbacks       []mjSourceReference
-	Options         mjSourceObject
-	DynamicMapNames []string
-	DynamicHandlers []mjSourceHandler
-	DynamicPriority int
-	Hooks           []mjSourceHook
-	Postprocessors  []mjSourcePostprocessor
-}
-
 // mjSourceInfinity represents JavaScript Infinity in command payloads.
 type mjSourceInfinity int8
 
@@ -106,7 +59,3 @@ const mjPositiveInfinity mjSourceInfinity = 1
 type mjSourceUndefined int8
 
 const mjUndefined mjSourceUndefined = 1
-
-// mjSourceExpression preserves a source expression whose value is resolved by
-// the JavaScript host rather than statically by package configuration.
-type mjSourceExpression string

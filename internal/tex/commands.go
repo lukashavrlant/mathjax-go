@@ -11,15 +11,12 @@
 // enclose/EncloseConfiguration.ts, gensymb/GensymbConfiguration.ts,
 // mathtools/{MathtoolsMappings,MathtoolsMethods,MathtoolsUtil}.ts,
 // mhchem/MhchemConfiguration.ts,
-// newcommand/{NewcommandMappings,NewcommandMethods}.ts, and
-// physics/{PhysicsItems,PhysicsMappings,PhysicsMethods}.ts.
+// newcommand/{NewcommandMappings,NewcommandMethods}.ts.
 
 package tex
 
 import (
 	"errors"
-	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/d2lang/mathjax-go/internal/mhchem"
@@ -31,7 +28,7 @@ import (
 	"github.com/d2lang/mathjax-go/internal/tex/extensions/gensymb"
 )
 
-func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.Node, error) {
+func (p *parser) commandNodes(name string) ([]*mml.Node, error) {
 	// Mathtools' dynamic paired-delimiter map has priority -5, ahead of
 	// the builtin and user macro maps (including AMS operators at -1).
 	// Registration order does not change that precedence.
@@ -350,26 +347,8 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 		p.source = p.source[:p.pos] + expansion + p.source[p.pos:]
 		return nil, nil
 
-	case "bra", "ket", "braket", "innerproduct", "ip", "outerproduct", "dyad", "ketbra", "op", "expectationvalue", "expval", "ev", "matrixelement", "matrixel", "mel":
-		return p.physicsBraket(name)
-	case "Braket", "Set", "set":
+	case "Braket", "braket", "Set", "set":
 		return p.braket(name)
-	case "dd", "differential", "variation", "var", "dv", "derivative", "pdv", "pderivative", "partialderivative", "fdv", "fderivative", "functionalderivative":
-		return p.derivative(name, after)
-	case "diffd":
-		return []*mml.Node{physicsDifferential("d")}, nil
-	case "commutator", "comm", "anticommutator", "acomm", "poissonbracket", "pb":
-		return p.commutator(name)
-	case "vectorbold", "vb":
-		return p.vectorBold(name)
-	case "vectorarrow", "va", "vectorunit", "vu":
-		return p.vectorAccent(name)
-	case "vnabla":
-		return []*mml.Node{p.physicsNabla()}, nil
-	case "qqtext", "qq", "qcc", "qif", "qthen", "qelse", "qotherwise", "qunless", "qgiven", "qusing", "qassume", "qsince", "qlet", "qfor", "qall", "qeven", "qodd", "qinteger", "qand", "qor", "qas", "qin":
-		return p.quickQuadText(name)
-	case "mqty", "matrixquantity", "smqty", "smallmatrixquantity":
-		return p.matrixQuantity(name)
 	case "prescript":
 		return p.prescript(name)
 	case "nobreakspace":
@@ -812,12 +791,6 @@ func (p *parser) underOver(name string) ([]*mml.Node, error) {
 	return []*mml.Node{decoration}, nil
 }
 
-// normalizeDecorationBase preserves ParseUtil.underOver's embellished-base
-// row. Side-script families and grouped bases are deliberately excluded.
-func normalizeDecorationBase(base *mml.Node) *mml.Node {
-	return normalizeDecorationBaseWithMO(base, func() *mml.Node { return node("mo") })
-}
-
 func normalizeDecorationBaseWithMO(base *mml.Node, makeMO func() *mml.Node) *mml.Node {
 	if (base.Kind != "munder" && base.Kind != "mover" && base.Kind != "munderover") || !base.Flags.Embellished {
 		return base
@@ -966,29 +939,6 @@ func (p *parser) xArrow(name string) ([]*mml.Node, error) {
 		return []*mml.Node{node("munderover", arrow, below, above)}, nil
 	}
 	return []*mml.Node{node("mover", arrow, above)}, nil
-}
-
-func (p *parser) textCommand(name, variant string) ([]*mml.Node, error) {
-	raw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	n := textRow(raw)
-	if variant != "normal" {
-		applyMathVariant(n, variant)
-		n.Walk(func(current *mml.Node) bool {
-			if current.Kind == "mtext" {
-				current.Attributes.Set("mathvariant", variant)
-			}
-			return true
-		})
-	}
-	return []*mml.Node{n}, nil
-}
-
-func textRow(raw string) *mml.Node {
-	// ParseUtil.internalText creates a node, bypassing the token factory.
-	return node("mtext", mml.NewText(strings.ReplaceAll(raw, "~", "\u00a0")))
 }
 
 var mathVariants = func() map[string]string {
@@ -1218,13 +1168,6 @@ func (p *parser) moveLeftRight(name string) ([]*mml.Node, error) {
 		right: setAttributes(node("mspace"), "width", opposite),
 	}
 	return nil, nil
-}
-
-func negateDimension(value string) string {
-	if strings.HasPrefix(value, "-") {
-		return strings.TrimPrefix(value, "-")
-	}
-	return "-" + strings.TrimPrefix(value, "+")
 }
 
 func (p *parser) rule(name string) ([]*mml.Node, error) {
@@ -1548,415 +1491,12 @@ func (p *parser) colorDeclaration() (mjSourceObject, error) {
 	return mjSourceObject{{Name: "mathcolor", Value: color}}, nil
 }
 
-func (p *parser) physicsBraket(name string) ([]*mml.Node, error) {
-	switch name {
-	case "bra":
-		starBra := p.readStar()
-		bra, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		// PhysicsMethods.Bra consumes an immediately following \ket and emits a
-		// single bra-ket expression.  Besides being the intended shorthand,
-		// this shares the middle bar; parsing the commands independently adds a
-		// duplicate bar and inter-atom space (observable in D2 label widths).
-		ket, starKet, hasKet, err := p.physicsFollowingKet(name)
-		if err != nil {
-			return nil, err
-		}
-		if hasKet {
-			macro := "\\left\\langle{" + bra + "}\\middle\\vert{" + ket + "}\\right\\rangle"
-			if starBra || starKet {
-				macro = "\\langle{" + bra + "}\\vert{" + ket + "}\\rangle"
-			}
-			parsed, err := p.parseChild(macro)
-			if err != nil {
-				return nil, err
-			}
-			return unwrapInferred(parsed), nil
-		}
-		macro := "\\left\\langle{" + bra + "}\\right\\vert{}"
-		if starBra {
-			macro = "\\langle{" + bra + "}\\vert"
-		}
-		parsed, err := p.parseChild(macro)
-		if err != nil {
-			return nil, err
-		}
-		return unwrapInferred(parsed), nil
-	case "ket":
-		star := p.readStar()
-		ket, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		macro := "\\left\\vert{" + ket + "}\\right\\rangle"
-		if star {
-			macro = "\\vert{" + ket + "}\\rangle"
-		}
-		parsed, err := p.parseChild(macro)
-		if err != nil {
-			return nil, err
-		}
-		return unwrapInferred(parsed), nil
-	case "braket", "innerproduct", "ip":
-		star := p.readStar()
-		left, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		right := ""
-		// Source GetNext commits JavaScript whitespace before optional braces.
-		for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-			p.consumeRune()
-		}
-		if p.pos < len(p.source) && p.source[p.pos] == '{' {
-			right, _, err = p.readArgument(name, true)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			right = left
-		}
-		macro := "\\left\\langle{" + left + "}\\middle\\vert{" + right + "}\\right\\rangle"
-		if star {
-			macro = "\\langle{" + left + "}\\vert{" + right + "}\\rangle"
-		}
-		parsed, err := p.parseChild(macro)
-		if err != nil {
-			return nil, err
-		}
-		nodes := unwrapInferred(parsed)
-		// Physics' active vertical-bar character handler creates AutoClose
-		// tokens directly, so bars occurring inside braket arguments are not
-		// members of Base's fixStretchy list.  The middle \vert already lacks
-		// this marker; removing it here restores that package-wide distinction.
-		for _, n := range nodes {
-			n.Walk(func(current *mml.Node) bool {
-				if current.Kind == "mo" && textContent(current) == "|" {
-					current.RemoveProperty("in-lists")
-				}
-				return true
-			})
-		}
-		return nodes, nil
-	case "outerproduct", "dyad", "ketbra", "op":
-		ket, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		bra, _, err := p.readArgument(name, true)
-		if err != nil {
-			return nil, err
-		}
-		if bra == "" {
-			bra = ket
-		}
-		left, err := p.parseString(ket)
-		if err != nil {
-			return nil, err
-		}
-		right, err := p.parseString(bra)
-		if err != nil {
-			return nil, err
-		}
-		return []*mml.Node{p.fenced("|", left, "⟩", true), p.fenced("⟨", right, "|", true)}, nil
-	case "expectationvalue", "expval", "ev":
-		return p.physicsExpectation(name)
-	case "matrixelement", "matrixel", "mel":
-		bra, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		operatorRaw, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		ket, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		content, err := p.parseString(bra + "\\middle|" + operatorRaw + "\\middle|" + ket)
-		if err != nil {
-			return nil, err
-		}
-		return []*mml.Node{p.fenced("⟨", content, "⟩", true)}, nil
-	}
-	return nil, nil
-}
-
-// The Physics Bra/Ket/BraKet/KetBra/MatrixElement callers create one child
-// TexParser for their complete generated expression. Their arguments share
-// that child's budget; continuing Eval and other shared expansions do not.
-func (p *parser) parseExpansion(source string) ([]*mml.Node, error) {
-	count := p.state.macroCount
-	p.state.macroCount = 0
-	defer func() { p.state.macroCount = count }()
-	return p.parseExpansionWithStack(source, nil)
-}
-
 func (p *parser) parseContinuationExpansion(source string) ([]*mml.Node, error) {
 	parsed, err := p.parseStringWithEnvironment(source, p.ensureStackGlobal(), nil, nil, p.environmentOwner)
 	if err != nil {
 		return nil, err
 	}
 	return unwrapInferred(parsed), nil
-}
-
-func (p *parser) parseExpansionWithStack(source string, global *parserStackGlobal) ([]*mml.Node, error) {
-	parsed, err := p.parseStringWithStack(source, global)
-	if err != nil {
-		return nil, err
-	}
-	if parsed.Kind == "mrow" && parsed.Flags.Inferred {
-		return parsed.Children, nil
-	}
-	return []*mml.Node{parsed}, nil
-}
-
-func physicsFenced(open string, content *mml.Node, close string, stretchy bool) *mml.Node {
-	row := fenced(open, content, close, stretchy)
-	// Physics AutoOpen reduces through its stack item to an INNER-class row,
-	// but does not install an explicit texClass property on the MML node.
-	row.TeXClass = mml.TeXClassInner
-	return row
-}
-
-func (p *parser) readUpToByte(close byte) (string, error) {
-	start := p.pos
-	braceDepth := 0
-	fenceDepth := 0
-	open := byte(0)
-	switch close {
-	case ')':
-		open = '('
-	case ']':
-		open = '['
-	case '|':
-		open = '|'
-	}
-	for p.pos < len(p.source) {
-		c := p.source[p.pos]
-		if c == '\\' {
-			p.pos++
-			p.readControlSequence()
-			continue
-		}
-		if c == '{' {
-			braceDepth++
-		} else if c == '}' && braceDepth > 0 {
-			braceDepth--
-		} else if braceDepth == 0 {
-			if c == open && open != close {
-				fenceDepth++
-			} else if c == close {
-				if fenceDepth == 0 {
-					result := p.source[start:p.pos]
-					p.pos++
-					return result, nil
-				}
-				fenceDepth--
-			}
-		}
-		p.consumeRune()
-	}
-	return "", texError("TokenNotFoundForCommand", "Could not find closing delimiter")
-}
-
-// physicsFollowingKet ports the lookahead in PhysicsMethods.Bra. Recognizing
-// the ket commits its command even when the next argument is not braced; only
-// the star/argument lookahead after that command is then restored.
-func (p *parser) physicsFollowingKet(name string) (ket string, star bool, ok bool, err error) {
-	for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-		p.consumeRune()
-	}
-	if p.pos >= len(p.source) || p.source[p.pos] != '\\' {
-		return "", false, false, nil
-	}
-	start := p.pos
-	p.pos++
-	if p.readControlSequence() != "ket" {
-		p.pos = start
-		return "", false, false, nil
-	}
-	afterName := p.pos
-	star = p.readStar()
-	for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-		p.consumeRune()
-	}
-	if p.pos >= len(p.source) || p.source[p.pos] != '{' {
-		p.pos = afterName
-		return "", false, true, nil
-	}
-	ket, _, err = p.readArgument(name, true)
-	return ket, star, true, err
-}
-
-func physicsDifferential(character string) *mml.Node {
-	d := token("mi", character)
-	if character != "d" {
-		// PhysicsMethods.Differential reparses its operator string.  The
-		// variation operator is \delta, which is an ordinary mi rather than a
-		// nested TeXAtom; \diffd below expands through {\rm d} and does retain
-		// that atom wrapper.
-		return d
-	}
-	d.Attributes.Set("mathvariant", "normal")
-	return texAtom(d, mml.TeXClassOrd)
-}
-
-func physicsNabla() *mml.Node {
-	return physicsNablaWithOperator(operator)
-}
-
-func physicsNablaWithOperator(makeOperator func(string, mml.TeXClass, ...any) *mml.Node) *mml.Node {
-	inner := texAtom(makeOperator("∇", mml.TeXClassOrd, "mathvariant", "bold"), mml.TeXClassOrd)
-	return texAtom(inner, mml.TeXClassOrd)
-}
-
-func (p *parser) commutator(name string) ([]*mml.Node, error) {
-	star := p.readStar()
-	// Both lookaheads in PhysicsMethods.Commutator call GetNext.
-	for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-		p.consumeRune()
-	}
-	big := ""
-	if p.pos < len(p.source) && p.source[p.pos] == '\\' {
-		p.pos++
-		big = p.readControlSequence()
-		switch big {
-		case "big", "Big", "bigg", "Bigg":
-		default:
-			return nil, texError("MissingArgFor", "Missing argument for %s", "\\"+name)
-		}
-		for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-			p.consumeRune()
-		}
-	}
-	if p.pos >= len(p.source) || p.source[p.pos] != '{' {
-		return nil, texError("MissingArgFor", "Missing argument for %s", "\\"+name)
-	}
-	leftRaw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	rightRaw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	open, close := "[", "]"
-	switch name {
-	case "anticommutator", "acomm", "poissonbracket", "pb":
-		open, close = "\\{", "\\}"
-	}
-	// PhysicsMethods.Commutator parses both raw arguments in one child
-	// expression. Their comma is a real token in the same lexical row.
-	argument := leftRaw + "," + rightRaw
-	switch {
-	case star:
-		argument = open + " " + argument + " " + close
-	case big != "":
-		argument = "\\" + big + "l" + open + " " + argument + " " + "\\" + big + "r" + close
-	default:
-		argument = "\\left" + open + " " + argument + " " + "\\right" + close
-	}
-	parsed, err := p.parseChild(argument)
-	if err != nil {
-		return nil, err
-	}
-	return unwrapInferred(parsed), nil
-}
-
-func (p *parser) vectorBold(name string) ([]*mml.Node, error) {
-	star := p.readStar()
-	raw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	arg, err := p.parseVectorString(raw, star)
-	if err != nil {
-		return nil, err
-	}
-	return unwrapInferred(arg), nil
-}
-
-func (p *parser) vectorAccent(name string) ([]*mml.Node, error) {
-	star := p.readStar()
-	raw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	accent := "vec"
-	if name == "vectorunit" || name == "vu" {
-		accent = "hat"
-	}
-	bold := "vb"
-	if star {
-		bold += "*"
-	}
-	expansion, err := substituteMacroArguments("\\"+accent+"{\\"+bold+"{#1}}", []string{raw})
-	if err != nil {
-		return nil, err
-	}
-	joined, err := macroAddArgs(expansion, p.source[p.pos:], maxMacroBuffer)
-	if err != nil {
-		return nil, err
-	}
-	// PhysicsMethods.StarMacro installs the replacement and caller suffix
-	// before charging. The current row then parses the same continuing program,
-	// so a registered accent Macro can consume arguments from that suffix.
-	p.source, p.pos = joined, 0
-	p.state.macroCount++
-	if p.state.macroCount > maxMacros {
-		return nil, texError("MaxMacroSub1", "MathJax maximum macro substitution count exceeded; is here a recursive macro call?")
-	}
-	return nil, nil
-}
-
-func (p *parser) quickQuadText(name string) ([]*mml.Node, error) {
-	// Qqtext's GetStar/GetArgument use JavaScript GetNext whitespace.
-	for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-		p.consumeRune()
-	}
-	star := p.pos < len(p.source) && p.source[p.pos] == '*'
-	if star {
-		p.pos++
-	}
-	defaults := map[string]string{
-		"qcc": "c.c.", "qif": "if", "qthen": "then", "qelse": "else", "qotherwise": "otherwise",
-		"qunless": "unless", "qgiven": "given", "qusing": "using", "qassume": "assume", "qsince": "since",
-		"qlet": "let", "qfor": "for", "qall": "all", "qeven": "even", "qodd": "odd", "qinteger": "integer",
-		"qand": "and", "qor": "or", "qas": "as", "qin": "in",
-	}
-	text := defaults[name]
-	cursorOverrun := 0
-	if text == "" {
-		var err error
-		for p.pos < len(p.source) && internalTextSpace(p.peekRune()) {
-			p.consumeRune()
-		}
-		// GetCS advances once past EOF when GetArgument starts at a terminal
-		// backslash. Keep the physical Go cursor safe, but retain that source
-		// cursor advance for resuming Qqtext's inserted program below.
-		if p.pos < len(p.source) && p.pos+1 == len(p.source) && p.source[p.pos] == '\\' {
-			cursorOverrun = 1
-		}
-		text, _, err = p.readArgumentAtCursor(name, false)
-		if err != nil {
-			return nil, err
-		}
-	}
-	// PhysicsMethods.Qqtext inserts TeX into the calling parser. Keeping text
-	// and quad as commands preserves their late-bound definitions and the
-	// caller's pending items; unlike Macro, this handler does not charge a
-	// substitution or create a child parser.
-	expansion := "\\text{" + text + "}\\quad "
-	if !star {
-		expansion = "\\quad" + expansion
-	}
-	p.source = p.source[:p.pos] + expansion + p.source[p.pos:]
-	p.pos += cursorOverrun
-	return nil, nil
 }
 
 func (p *parser) prescript(name string) ([]*mml.Node, error) {
@@ -2008,97 +1548,4 @@ func unwrapInferred(n *mml.Node) []*mml.Node {
 		return n.Children
 	}
 	return []*mml.Node{n}
-}
-
-func (p *parser) derivative(name string, after **derivativeAutoOpen) ([]*mml.Node, error) {
-	if name == "dd" || name == "differential" || name == "variation" || name == "var" {
-		return p.differential(name, after)
-	}
-	star := p.readStar()
-	order, hasOrder, err := p.readBrackets(nil)
-	if err != nil {
-		var failure *Error
-		if errors.As(err, &failure) && failure.ID == "MissingCloseBracket" {
-			return nil, texError(failure.ID, "Could not find closing ']' for argument to %s", "\\"+name)
-		}
-		return nil, err
-	}
-	firstRaw, _, err := p.readArgument(name, false)
-	if err != nil {
-		return nil, err
-	}
-	args := []string{firstRaw}
-	argMax := 2
-	op := "\\diffd"
-	switch name {
-	case "pdv", "pderivative", "partialderivative":
-		argMax = 3
-		op = "\\partial"
-	case "fdv", "fderivative", "functionalderivative":
-		op = "\\delta"
-	}
-	for {
-		p.skipNextSpaces()
-		if p.pos >= len(p.source) || p.source[p.pos] != '{' || len(args) == argMax {
-			break
-		}
-		arg, _, err := p.readArgument(name, false)
-		if err != nil {
-			return nil, err
-		}
-		args = append(args, arg)
-	}
-	ignore := false
-	power1, power2 := " ", " "
-	if argMax > 2 && len(args) > 2 {
-		power1 = "^{" + strconv.Itoa(len(args)-1) + "}"
-		ignore = true
-	} else if hasOrder {
-		ignore = argMax > 2 && len(args) > 1
-		power1 = "^{" + order + "}"
-		power2 = power1
-	}
-	frac := "\\frac"
-	if star {
-		frac = "\\flatfrac"
-	}
-	first, second := "", args[0]
-	if len(args) > 1 {
-		first, second = args[0], args[1]
-	}
-	rest := ""
-	for i := 2; i < len(args) && args[i] != ""; i++ {
-		rest += op + " " + args[i]
-	}
-	// PhysicsMethods.Derivative reparses this literal source. In particular,
-	// the denominator power belongs after the raw variable, and each order
-	// occurrence is parsed independently by the actual fraction handler.
-	expansion := frac + "{" + op + power1 + first + "}" +
-		"{" + op + " " + second + power2 + " " + rest + "}"
-	parsed, err := p.parseChild(expansion)
-	if err != nil {
-		return nil, err
-	}
-	// Push/PushAll forwards the actual parser result, including zero or many
-	// children from registered frac/flatfrac overrides. Only then may its
-	// recipient activate AutoOpen on the original parser.
-	*after = &derivativeAutoOpen{ignore: ignore}
-	return unwrapInferred(parsed), nil
-}
-
-func keyvalString(raw string) map[string]string {
-	result := make(map[string]string)
-	for _, entry := range splitTopLevel(raw, ',') {
-		parts := strings.SplitN(entry, "=", 2)
-		if len(parts) == 2 {
-			result[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
-		}
-	}
-	return result
-}
-
-func numberString(value any) string { return fmt.Sprint(value) }
-
-func parseFloat(value string) (float64, error) {
-	return strconv.ParseFloat(strings.TrimSpace(value), 64)
 }

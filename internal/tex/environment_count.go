@@ -24,15 +24,6 @@ func (p *parser) countEnvironment() error {
 	return nil
 }
 
-// BeginEnd returns an EndItem before checkMaxMacros only for a registered
-// environment with a falsy first macro argument. Truthy entries (including
-// empheq) and user-defined ends take the charged environment-dispatch path.
-// Retained maps keep this independent of Go's supported environment handlers.
-func (p *parser) sourceEndReturnsItem(name string) bool {
-	_, item := p.sourceEndDefinition(name)
-	return item
-}
-
 func (p *parser) sourceEndDefinition(name string) (bool, bool) {
 	if _, defined := p.state.environments[name]; defined {
 		return true, false

@@ -121,30 +121,6 @@ func (e *encloseLayout) notationBBox(name string) encloseTRBL {
 	}
 }
 
-func (e *encloseLayout) notationBorder(name string) encloseTRBL {
-	t := e.thickness
-	switch name {
-	case "top":
-		return encloseTRBL{t, 0, 0, 0}
-	case "right":
-		return encloseTRBL{0, t, 0, 0}
-	case "bottom":
-		return encloseTRBL{0, 0, t, 0}
-	case "left":
-		return encloseTRBL{0, 0, 0, t}
-	case "actuarial":
-		return encloseTRBL{t, t, 0, 0}
-	case "madruwb":
-		return encloseTRBL{0, t, t, 0}
-	case "box":
-		return encloseTRBL{t, t, t, t}
-	case "phasorangle":
-		return encloseTRBL{0, 0, t, 0}
-	default:
-		return encloseTRBL{}
-	}
-}
-
 func (e *encloseLayout) arrowHead() float64 {
 	return math.Max(e.padding, e.thickness*(e.arrowX+e.arrowDX+1))
 }

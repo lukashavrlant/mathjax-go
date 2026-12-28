@@ -156,9 +156,6 @@ func LookupDelimiter(codepoint rune) (Delimiter, bool) {
 	return decodeDelimiter(delimiterData[delimiterOffsets[index]:delimiterOffsets[index+1]]), true
 }
 
-// DelimiterCount returns the number of entries in the upstream table.
-func DelimiterCount() int { return len(delimiterCodepoints) }
-
 var sizeVariants = [...]Variant{Normal, SmallOp, LargeOp, Size3, Size4, TeXVariant}
 var stretchVariants = [...]Variant{Size4}
 

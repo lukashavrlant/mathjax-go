@@ -15,10 +15,8 @@ type pendingDots struct {
 func (p *parser) startDots() *pendingDots {
 	ldots := p.token("mo", "\u2026")
 	ldots.Attributes.Set("stretchy", false)
-	p.applyVectorFactory(ldots)
 	cdots := p.token("mo", "\u22EF")
 	cdots.Attributes.Set("stretchy", false)
-	p.applyVectorFactory(cdots)
 	return &pendingDots{ldots: ldots, cdots: cdots}
 }
 

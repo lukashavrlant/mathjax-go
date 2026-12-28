@@ -33,11 +33,10 @@ func TestBBoxCombineAppendAndUpdate(t *testing.T) {
 	}
 }
 
-func TestBBoxCleanAndRescale(t *testing.T) {
+func TestBBoxClean(t *testing.T) {
 	b := EmptyBBox()
 	b.Clean()
-	b.Rescale(2)
 	if b.W != 0 || b.H != 0 || b.D != 0 || b.Scale != 1 || b.RScale != 1 {
-		t.Fatalf("cleaned/rescaled box = %#v", b)
+		t.Fatalf("cleaned box = %#v", b)
 	}
 }

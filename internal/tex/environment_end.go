@@ -92,7 +92,7 @@ func (p *parser) parseEnvironmentContinuation(frame *environmentFrame) (*mml.Nod
 		p.environmentRow, p.ordinaryArray = previous, ordinary
 		p.arrayCell, p.matrixClose, p.cdArrayEntry, p.braketOwner = arrayCell, matrixClose, cdArrayEntry, braket
 	}()
-	children, _, err := p.parseRowContinuation(0, false, false, nil, "", nil)
+	children, _, err := p.parseRowContinuation(0, false, false, "", nil)
 	if err != nil {
 		return nil, err
 	}

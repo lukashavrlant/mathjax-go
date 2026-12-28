@@ -14,18 +14,6 @@ import (
 	"github.com/d2lang/mathjax-go/internal/mml"
 )
 
-func mathtoolsEnvironmentHasSpecial(source string) bool {
-	for _, command := range []string{
-		"\\Aboxed", "\\vdotswithin", "\\shortvdotswithin",
-		"\\MTFlushSpaceAbove", "\\MTFlushSpaceBelow", "\\shoveleft", "\\shoveright",
-	} {
-		if strings.Contains(source, command) {
-			return true
-		}
-	}
-	return false
-}
-
 // mathtoolsSmallMatrix ports MtSmallMatrix's Array arguments.  The starred
 // forms read their alignment option; the fixed non-starred delimiter forms
 // use the source-map's literal center alignment.
@@ -247,26 +235,4 @@ func (p *parser) mathtoolsMultlineBody(body string) ([]*mml.Node, error) {
 	spacing.apply(table, ".5em")
 
 	return []*mml.Node{finishArrayRules(table)}, nil
-}
-
-func mathtoolsCommandArgument(source, command string) (string, error) {
-	_, argument, _, err := mathtoolsCommandParts(source, command)
-	return argument, err
-}
-
-func mathtoolsCommandParts(source, command string) (string, string, string, error) {
-	index := strings.Index(source, "\\"+command)
-	if index < 0 {
-		return "", "", "", texError("MissingArgFor", "Missing argument for \\%s", command)
-	}
-	scanner := &parser{source: source, pos: index + len(command) + 1}
-	argument, _, err := scanner.readArgument(command, false)
-	if err != nil {
-		return "", "", "", err
-	}
-	return source[:index], argument, source[scanner.pos:], nil
-}
-
-func mathtoolsOnlyCommandArgument(source, command string) (string, error) {
-	return mathtoolsCommandArgument(strings.TrimSpace(source), command)
 }

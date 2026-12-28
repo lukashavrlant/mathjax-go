@@ -32,25 +32,3 @@ type rowPositionFrame struct {
 	prefix     []*mml.Node
 	styleDepth int
 }
-
-// CrLaTeX reads its optional dimension before delivering the close item that
-// can make PositionItem report a missing box. Preserve that error precedence.
-func (p *parser) positionLinebreak(name string) error {
-	if name != "\\" {
-		return nil
-	}
-	if p.pos < len(p.source) && p.source[p.pos] == '*' {
-		p.pos++
-	}
-	if p.pos >= len(p.source) || p.source[p.pos] != '[' {
-		return nil
-	}
-	dimension, _, err := p.readBrackets(nil)
-	if err != nil {
-		return err
-	}
-	if dimension != "" && !dimensionFull.MatchString(dimension) {
-		return texError("BracketMustBeDimension", "Bracket argument to \\%s must be a dimension", name)
-	}
-	return nil
-}

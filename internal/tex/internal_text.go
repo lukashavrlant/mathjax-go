@@ -261,7 +261,7 @@ func (p *parser) parseInternalMath(source string) (*mml.Node, error) {
 	count := p.state.macroCount
 	p.state.macroCount = 0
 	defer func() { p.state.macroCount = count }()
-	sub := &parser{source: source, state: p.state, vectorFactory: p.vectorFactory,
+	sub := &parser{source: source, state: p.state,
 		genfracPalette: p.genfracPalette, derivativeChildren: p.derivativeChildren}
 	children, _, err := sub.parseRow(0, false)
 	if err != nil {

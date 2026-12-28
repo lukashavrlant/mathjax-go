@@ -32,7 +32,7 @@ func (p *parser) notePoppedScript(n *mml.Node) {
 }
 
 // This is the source parent-chain predicate, not a traversal-membership test.
-// Discarded AutoOpen contents must not be validated just because they were
+// Discarded contents must not be validated just because they were
 // once registered; their unfinished nodes are no longer live in this root.
 func scriptInTree(n, root *mml.Node) bool {
 	for n != nil && n != root {

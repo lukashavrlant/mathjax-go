@@ -55,11 +55,3 @@ func arrayCellNode(content *mml.Node) *mml.Node {
 	}
 	return cell
 }
-
-func (p *parser) parseArrayCellString(source string, rules ...*arrayRules) (*mml.Node, error) {
-	cell := &arrayCellState{}
-	if len(rules) != 0 {
-		cell.rules = rules[0]
-	}
-	return p.parseStringWithEnvironment(source, p.ensureStackGlobal(), nil, cell, p.environmentOwner)
-}

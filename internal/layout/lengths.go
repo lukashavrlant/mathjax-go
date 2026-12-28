@@ -119,27 +119,6 @@ func Em(m float64) string {
 	return trimFixed(m, 3) + "em"
 }
 
-// EmRounded rounds a dimension to CSS pixel boundaries before formatting.
-func EmRounded(m, em float64) string {
-	m = (jscompat.Round(m*em) + .05) / em
-	if math.Abs(m) < .001 {
-		return "0em"
-	}
-	return trimFixed(m, 3) + "em"
-}
-
-// PX formats an em dimension as pixels with an optional minimum.
-func PX(m, minimum, em float64) string {
-	m *= em
-	if minimum != 0 && m < minimum {
-		m = minimum
-	}
-	if math.Abs(m) < .1 {
-		return "0"
-	}
-	return trimFixed(m, 1) + "px"
-}
-
 func trimFixed(value float64, digits int) string {
 	return strings.TrimRight(strings.TrimRight(jscompat.ToFixed(value, digits), "0"), ".")
 }

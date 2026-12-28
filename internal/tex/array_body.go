@@ -83,7 +83,7 @@ func (p *parser) parseArrayBody(source string, owner arrayBodyOwner) error {
 			}
 			prefix = append(prefix, entryPrefix...)
 		}
-		children, _, err := sub.parseRowContinuation(terminator, false, false, nil, "", prefix)
+		children, _, err := sub.parseRowContinuation(terminator, false, false, "", prefix)
 		if err != nil {
 			return err
 		}

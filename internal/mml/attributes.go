@@ -98,22 +98,13 @@ func (a *Attributes) HasDefault(name string) bool {
 	return a.defaults.Has(name) || a.global.Has(name)
 }
 
-func (a *Attributes) ExplicitNames() []string  { return a.explicit.Keys() }
-func (a *Attributes) InheritedNames() []string { return a.inherited.Keys() }
-func (a *Attributes) DefaultNames() []string   { return a.defaults.Keys() }
-func (a *Attributes) GlobalNames() []string    { return a.global.Keys() }
+func (a *Attributes) ExplicitNames() []string { return a.explicit.Keys() }
 
 // Explicit returns the mutable explicit-attribute map.
 func (a *Attributes) Explicit() *ordered.Map[Property] { return a.explicit }
 
-// Inherited returns the mutable inherited-attribute map.
-func (a *Attributes) Inherited() *ordered.Map[Property] { return a.inherited }
-
 // Defaults returns the shared per-kind default map; callers must not change it.
 func (a *Attributes) Defaults() *ordered.Map[Property] { return a.defaults }
-
-// Globals returns the shared global math-attribute map; callers must not change it.
-func (a *Attributes) Globals() *ordered.Map[Property] { return a.global }
 
 // Clone returns an independent shallow copy.
 func (a *Attributes) Clone() *Attributes {

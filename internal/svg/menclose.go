@@ -159,18 +159,6 @@ func (e *encloseLayout) getBBoxExtenders() encloseTRBL {
 	return trbl
 }
 
-func (e *encloseLayout) getPadding() encloseTRBL {
-	var border encloseTRBL
-	for _, name := range e.activeNotations() {
-		maximizeEnclose(&border, e.notationBorder(name))
-	}
-	padding := e.trbl
-	for i := range padding {
-		padding[i] -= border[i]
-	}
-	return padding
-}
-
 func maximizeEnclose(target *encloseTRBL, values encloseTRBL) {
 	for i, value := range values {
 		if (*target)[i] < value {

@@ -125,9 +125,6 @@ func NewText(text string) *Node {
 	return n
 }
 
-// IsKind reports whether n has kind.
-func (n *Node) IsKind(kind string) bool { return n != nil && n.Kind == kind }
-
 // SetProperty sets internal node state.
 func (n *Node) SetProperty(name string, value Property) { n.Properties.Set(name, value) }
 
@@ -217,19 +214,6 @@ func (n *Node) Core() *Node {
 		return n
 	}
 	return n.Children[n.Flags.CoreIndex]
-}
-
-// CoreMO follows embellished children to their core mo node.
-func (n *Node) CoreMO() *Node {
-	current := n
-	for current != nil && current.Flags.Embellished {
-		next := current.Core()
-		if next == current {
-			break
-		}
-		current = next
-	}
-	return current
 }
 
 // Walk visits n and its descendants in pre-order.

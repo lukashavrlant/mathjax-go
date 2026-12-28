@@ -171,17 +171,6 @@ func setBaseTeXClass(node, previous *mml.Node) *mml.Node {
 	return previous
 }
 
-func coreNode(node *mml.Node) *mml.Node {
-	for node != nil && node.Flags.Embellished && node.Kind != "mo" {
-		index := node.Flags.CoreIndex
-		if index < 0 || index >= len(node.Children) {
-			break
-		}
-		node = node.Children[index]
-	}
-	return node
-}
-
 func actionSelection(node *mml.Node) *mml.Node {
 	if len(node.Children) == 0 {
 		return nil

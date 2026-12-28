@@ -48,30 +48,6 @@ func matrixCasesTextEnd(source string, start int) (end, close int, err error) {
 	return len(source), close, nil
 }
 
-func (p *parser) parseMatrixCasesCell(source string, terminator byte) (*mml.Node, error) {
-	_, close, err := matrixCasesTextEnd(source, 0)
-	if err != nil {
-		return nil, err
-	}
-	leading := strings.TrimLeftFunc(source, internalTextSpace)
-	if strings.HasPrefix(leading, `\text`) && len(leading) > 5 && !isASCIILetter(rune(leading[5])) &&
-		close == len(strings.TrimRightFunc(source, internalTextSpace))-1 {
-		// Preserve the source's backwards compatibility: a complete \text
-		// cell is parsed normally, without the automatic level-zero mstyle.
-		return p.parseMatrixCell(source, terminator)
-	}
-	text := strings.TrimFunc(source, internalTextSpace)
-	if strings.HasSuffix(text, `\`) && strings.HasSuffix(source, " ") {
-		text += " " // ParseUtil.trimSpaces preserves a trailing control-space.
-	}
-	sub := p.matrixCellParser("")
-	children, err := sub.internalMath(text, "", true)
-	if err != nil {
-		return nil, err
-	}
-	return matrixCellContent(children), nil
-}
-
 // BaseMethods.Entry reads a cases text column before returning to Parse. The
 // raw scanner intentionally recognizes only the source's literal CR spellings.
 func (p *parser) prepareMatrixCasesText() ([]*mml.Node, error) {

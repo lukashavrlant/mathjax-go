@@ -1114,8 +1114,6 @@ func (w *wrapper) handleID(y float64) float64 {
 	return y + h
 }
 
-func (w *wrapper) firstChild() Node { return elementFirstChild(w.element) }
-
 // Match SVGWrapper.firstChild's one-level traversal, including the order in
 // which it skips alignment text and a single href hitbox.
 func elementFirstChild(element *Element) Node {

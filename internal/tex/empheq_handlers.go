@@ -301,10 +301,6 @@ func (p *parser) empheqCellBlock(tex string, table *mml.Node, environment ...str
 	return block, nil
 }
 
-func empheqTopRowTable(original *mml.Node) *mml.Node {
-	return empheqCopiedTopRowTable(original.Clone())
-}
-
 func empheqCopiedTopRowTable(table *mml.Node) *mml.Node {
 	if table.Flags.Arity < 0 && len(table.Children) == 1 && table.Children[0].Flags.Inferred {
 		// Source setChildren(childNodes.slice(0, 1)) delegates to this

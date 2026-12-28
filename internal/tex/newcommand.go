@@ -352,5 +352,3 @@ func (p *parser) readDelimitedParameter(name, delimiter string) (string, error) 
 	}
 	return "", texError("RunawayArgument", "Runaway argument for \\%s", name)
 }
-
-func macroNode(nodes []*mml.Node) *mml.Node { return row(nodes, true) }

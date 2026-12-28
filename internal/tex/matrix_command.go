@@ -207,102 +207,6 @@ func (p *parser) startMatrixBody(name string) error {
 	return nil
 }
 
-type matrixSourceRow struct {
-	cells      []string
-	spacing    string
-	casesError error
-}
-
-func splitMatrixBody(body string, cases bool) ([]matrixSourceRow, error) {
-	rows := []matrixSourceRow{{}}
-	scanner := &parser{source: body}
-	textSource := body
-	if cases {
-		// Entry sees the matrix's closing brace, including the non-letter
-		// after a final \cr. Keep it available to the text scanner.
-		textSource += "}"
-	}
-	start, depth, environments := 0, 0, 0
-	for scanner.pos < len(body) {
-		at := scanner.pos
-		switch scanner.consumeRune() {
-		case '%':
-			scanner.skipComment()
-		case '{':
-			depth++
-		case '}':
-			depth--
-		case '&':
-			if depth == 0 && environments == 0 {
-				last := &rows[len(rows)-1]
-				last.cells = append(last.cells, body[start:at])
-				start = scanner.pos
-				if cases {
-					end, _, err := matrixCasesTextEnd(textSource, scanner.pos)
-					if err != nil {
-						last.casesError = err
-					}
-					scanner.pos = end
-				}
-			}
-		case '\\':
-			command := scanner.readControlSequence()
-			if depth != 0 {
-				continue
-			}
-			if command == "begin" || command == "end" {
-				if _, _, err := scanner.readArgument(command, false); err != nil {
-					return nil, err
-				}
-				if command == "begin" {
-					environments++
-				} else {
-					environments--
-				}
-			}
-			if environments != 0 || command != "\\" && command != "cr" {
-				continue
-			}
-			last := &rows[len(rows)-1]
-			last.cells = append(last.cells, body[start:at])
-			if command == "\\" {
-				if scanner.pos < len(body) && body[scanner.pos] == '*' {
-					scanner.pos++
-				}
-				if scanner.pos < len(body) && body[scanner.pos] == '[' {
-					dimension, _, err := scanner.readBrackets(nil)
-					if err != nil {
-						return nil, err
-					}
-					if dimension != "" {
-						match := dimensionFull.FindStringSubmatch(dimension)
-						if match == nil {
-							return nil, texError("BracketMustBeDimension", "Bracket argument to \\\\ must be a dimension")
-						}
-						last.spacing = dimensionValue(match)
-					}
-				}
-			}
-			rows = append(rows, matrixSourceRow{})
-			start = scanner.pos
-		}
-	}
-	last := &rows[len(rows)-1]
-	last.cells = append(last.cells, body[start:])
-	return rows, nil
-}
-
-func (p *parser) parseMatrixCell(source string, terminator byte) (*mml.Node, error) {
-	sub := p.matrixCellParser(source + string(terminator))
-	// Unlike an ordinary OpenItem, Matrix's ArrayItem requires a close brace;
-	// a Right/Middle closing item reaches that boundary through styles/Over.
-	children, _, err := sub.parseRowWithInfix(terminator, false, false)
-	if err != nil {
-		return nil, err
-	}
-	return sub.arrayCell.finish(matrixCellContent(children), len(children)), nil
-}
-
 func (p *parser) matrixCellParser(source string) *parser {
 	// ArrayItem resets its lexical environment at entry and after every cell.
 	// Keep the configuration and logical Stack.global while starting without
@@ -310,7 +214,7 @@ func (p *parser) matrixCellParser(source string) *parser {
 	return &parser{source: source, state: p.state, stackGlobal: p.ensureStackGlobal(), display: p.display,
 		liveMatrix:       p.liveMatrix,
 		environmentOwner: p.environmentOwner, environmentRow: p.environmentOwner,
-		vectorFactory: p.vectorFactory, genfracPalette: p.genfracPalette,
+		genfracPalette:    p.genfracPalette,
 		starMacroChildren: p.starMacroChildren, derivativeChildren: p.derivativeChildren, matrixClose: true, arrayCell: &arrayCellState{}}
 }
 
