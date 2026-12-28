@@ -8,8 +8,6 @@ package pipeline
 import (
 	"fmt"
 	"math"
-
-	"github.com/d2lang/mathjax-go/internal/mml"
 )
 
 // FontCacheMode controls SVG glyph path caching.
@@ -54,47 +52,4 @@ func (o Options) Validate() error {
 		return fmt.Errorf("mathjax-go: unsupported font cache mode %d", o.FontCache)
 	}
 	return nil
-}
-
-// Compiler parses TeX into MathJax's internal MathML tree. Implementations
-// must start each call with fresh macro, tag, and parser state.
-type Compiler interface {
-	Compile(tex string, display bool) (*mml.Node, error)
-}
-
-// Typesetter lays out an inherited-attribute-complete MathML tree and emits the
-// bare SVG element used by D2.
-type Typesetter interface {
-	Typeset(root *mml.Node, options Options) (string, error)
-}
-
-// Pipeline joins independently implemented compiler and typesetter stages.
-// Implementations should be immutable or allocate per-call state so Pipeline
-// is safe for concurrent use.
-type Pipeline struct {
-	Compiler   Compiler
-	Typesetter Typesetter
-}
-
-// Available reports whether both stages are connected.
-func (p Pipeline) Available() bool {
-	return p.Compiler != nil && p.Typesetter != nil
-}
-
-// Render runs a single stateless conversion.
-func (p Pipeline) Render(tex string, options Options) (string, error) {
-	if err := options.Validate(); err != nil {
-		return "", err
-	}
-	if !p.Available() {
-		return "", fmt.Errorf("mathjax-go: incomplete rendering pipeline")
-	}
-	root, err := p.Compiler.Compile(tex, options.Display)
-	if err != nil {
-		return "", err
-	}
-	if root == nil {
-		return "", fmt.Errorf("mathjax-go: compiler returned a nil MathML root")
-	}
-	return p.Typesetter.Typeset(root, options)
 }

@@ -97,7 +97,7 @@ func finishArrayRules(table *mml.Node) *mml.Node {
 	columnLines, _ := table.Attributes.Get("columnlines")
 	columnText, rowText := sourceValueString(columnLines), strings.Join(rowLines, " ")
 	table.Attributes.Set("frame", "")
-	enclosure := setAttributes(node("menclose", table), map[string]any{"notation": strings.Join(rules.frame, " ")})
+	enclosure := setAttributes(node("menclose", table), "notation", strings.Join(rules.frame, " "))
 	if (columnText != "" && columnText != "none") || (rowText != "" && rowText != "none") {
 		enclosure.Attributes.Set("data-padding", 0)
 	}

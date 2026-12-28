@@ -265,7 +265,7 @@ func (p *parser) mathtoolsRelation(name string) ([]*mml.Node, error) {
 	}
 	relation := table[name]
 	if p.mathtoolsOptionBool("use-unicode") && relation[1] != "" {
-		return []*mml.Node{p.operator(relation[1], mml.TeXClassRel, nil)}, nil
+		return []*mml.Node{p.operator(relation[1], mml.TeXClassRel)}, nil
 	}
 	expansion := strings.ReplaceAll(relation[0], ":", "\\MTThinColon")
 	expansion = strings.ReplaceAll(expansion, "-", "\\mathrel{-}")
@@ -393,7 +393,7 @@ func (p *parser) mathtoolsAdjustLimits(name string) ([]*mml.Node, error) {
 		return nil, err
 	}
 	if len(nodes) == 2 {
-		nodes = []*mml.Node{nodes[0], p.operator("\u2061", mml.TeXClassNone, nil), nodes[1]}
+		nodes = []*mml.Node{nodes[0], p.operator("\u2061", mml.TeXClassNone), nodes[1]}
 	}
 	return nodes, nil
 }

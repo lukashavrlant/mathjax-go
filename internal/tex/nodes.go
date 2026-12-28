@@ -11,6 +11,9 @@
 package tex
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/d2lang/mathjax-go/internal/mml"
 )
 
@@ -101,17 +104,14 @@ func token(kind, text string) *mml.Node {
 	return n
 }
 
-func operator(text string, class mml.TeXClass, attributes map[string]any) *mml.Node {
+func operator(text string, class mml.TeXClass, attributes ...any) *mml.Node {
 	n := token("mo", text)
 	n.TeXClass = class
 	// Parser-created operators pass a TeX class explicitly through
 	// NodeUtil.setProperties.  Preserve that distinction so MmlMo's dynamic
 	// dictionary lookup does not overwrite it during inherited-attribute setup.
 	n.SetProperty("texClass", class)
-	for name, value := range attributes {
-		n.Attributes.Set(name, value)
-	}
-	return n
+	return setAttributes(n, attributes...)
 }
 
 func row(nodes []*mml.Node, inferred bool) *mml.Node {
@@ -138,9 +138,18 @@ func texAtom(child *mml.Node, class mml.TeXClass) *mml.Node {
 	return n
 }
 
-func setAttributes(n *mml.Node, attributes map[string]any) *mml.Node {
-	for name, value := range attributes {
-		n.Attributes.Set(name, value)
+// setAttributes sets attributes given as name, value pairs, or as one map (then in alphabetical
+// order). matweb: původně tu byla jen mapa, takže pořadí atributů v MathML bylo náhodné.
+func setAttributes(n *mml.Node, attributes ...any) *mml.Node {
+	if len(attributes) == 1 {
+		list := attributes[0].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(list)) {
+			n.Attributes.Set(name, list[name])
+		}
+		return n
+	}
+	for i := 0; i < len(attributes); i += 2 {
+		n.Attributes.Set(attributes[i].(string), attributes[i+1])
 	}
 	return n
 }

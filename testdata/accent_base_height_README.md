@@ -1,7 +1,0 @@
-# Cached accent base-height references
-
-The40 primary cases are captured from fresh VMs of the unchanged SHA-pinned MathJax3.2.2 assets in D2 v0.8.1. `generate_accent_base_height.cjs` records complete SVG hashes and dimensions derived from serialized ex sizes; optional argument3 saves the original SVG files. Cases include low/high bases, ordinary/nested accents, fraction bases, superscripts/subscripts and explicit script scales, under/over braces, and the combined annotated-brace formula.
-
-All40 actual complete SVGs and display-mode measurements must match the primary exactly. D048 corrected the two ordinary underline controls, so their former baseline qualification and data file are removed. The original strict40 failures and complete primary/baseline/candidate SVGs remain in historical review evidence. No coordinate fitting, tolerance or SVG normalization is used.
-
-The source fix mirrors CommonMover and CommonMunderover's actual cached base-box mutation at MathJax commitad8f5c21cb810236551da8c6512ba733e67357ee. Accent measurement raises the cached base height to x_height*scale, and subsequent rendering reuses it. The previous Go clone raised only a temporary box. For minimal `\vec{a}`, this left h=.441 instead of .442 and produced y30 rather than31. It is not a serialization/rounding issue. A separate internal regression verifies cached identity/height persists through repeated rendering, with high-base and non-accent controls. Placement, numerical formatting and source parsing remain unchanged.

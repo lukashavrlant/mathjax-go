@@ -1,6 +1,6 @@
 // Copyright 2017-2022 The MathJax Consortium
 // SPDX-License-Identifier: Apache-2.0
-// Go translation of MathJax 3.2.2 ParseUtil.internalMath/internalText and HBox.
+// Go translation of MathJax 3.2.2 ParseUtil.internalText, HBox and the textmacros package.
 
 package tex
 
@@ -19,99 +19,217 @@ func (p *parser) hboxCommand(name, font string, levelZero bool) ([]*mml.Node, er
 	return p.internalMath(raw, font, levelZero)
 }
 
-// internalMath scans only the delimiters and escapes recognized by the source
-// helper. Commands in literal text are not parsed as TeX, except ref/eqref.
+// internalMath is textmacros' replacement of ParseUtil.internalMath. A command
+// outside the subset used on matweb.cz is an error, never silently dropped.
 func (p *parser) internalMath(text, font string, levelZero bool) ([]*mml.Node, error) {
-	if font == "" {
-		font = p.activeFont
+	t := &textParser{tex: p, source: text, font: font}
+	if err := t.parse(); err != nil {
+		return nil, err
 	}
-	var nodes []*mml.Node
-	i, start, braces := 0, 0, 0
-	var match byte
-	appendText := func(end int) {
-		if start < end {
-			nodes = append(nodes, internalText(text[start:end], font))
-		}
-	}
-	appendMath := func(end int, reference bool) error {
-		inner, err := p.parseInternalMath(text[start:end])
-		if err != nil {
-			return err
-		}
-		atom := texAtom(inner, mml.TeXClassOrd)
-		if reference && font != "" {
-			atom.Attributes.Set("mathvariant", font)
-		}
-		nodes = append(nodes, atom)
-		return nil
-	}
-	for i < len(text) {
-		c := text[i]
-		i++
-		switch c {
-		case '$':
-			if match == '$' && braces == 0 {
-				if err := appendMath(i-1, false); err != nil {
-					return nil, err
-				}
-				match, start = 0, i
-			} else if match == 0 {
-				appendText(i - 1)
-				match, start = '$', i
-			}
-		case '{':
-			if match != 0 {
-				braces++
-			}
-		case '}':
-			if match == '}' && braces == 0 {
-				if err := appendMath(i, true); err != nil {
-					return nil, err
-				}
-				match, start = 0, i
-			} else if match != 0 && braces > 0 {
-				braces--
-			}
-		case '\\':
-			if length := internalReferencePrefix(text[i:]); match == 0 && length > 0 {
-				appendText(i - 1)
-				match, start = '}', i-1
-				i += length
-				continue
-			}
-			if i == len(text) {
-				continue
-			}
-			c = text[i]
-			i++
-			if c == '(' && match == 0 {
-				appendText(i - 2)
-				match, start = ')', i
-			} else if c == ')' && match == ')' && braces == 0 {
-				if err := appendMath(i-2, false); err != nil {
-					return nil, err
-				}
-				match, start = 0, i
-			} else if match == 0 && strings.ContainsRune("${}\\", rune(c)) {
-				i--
-				text = text[:i-1] + text[i:]
-			}
-		}
-	}
-	if match != 0 {
-		return nil, texError("MathNotTerminated", "Math not terminated in text box")
-	}
-	appendText(len(text))
 	if levelZero {
-		style := node("mstyle", nodes...)
+		style := node("mstyle", t.nodes...)
 		style.Attributes.Set("displaystyle", false)
 		style.Attributes.Set("scriptlevel", 0)
 		return []*mml.Node{style}, nil
 	}
-	if len(nodes) > 1 {
-		return []*mml.Node{node("mrow", nodes...)}, nil
+	if len(t.nodes) == 1 {
+		return t.nodes, nil
 	}
-	return nodes, nil
+	return []*mml.Node{node("mrow", t.nodes...)}, nil
+}
+
+// textParser is TextParser with TextMacrosMethods.
+type textParser struct {
+	tex    *parser
+	source string
+	pos    int
+	text   strings.Builder
+	font   string
+	fonts  []string
+	nodes  []*mml.Node
+}
+
+var textFonts = map[string]string{
+	"rm": "normal", "it": "-tex-mathit", "bf": "bold", "sf": "sans-serif", "tt": "monospace",
+}
+
+var textFontCommands = map[string]string{
+	"textnormal": "rm", "textup": "rm", "textrm": "rm", "textit": "it",
+	"textbf": "bf", "textsf": "sf", "texttt": "tt",
+}
+
+var textSpacers = map[string]string{
+	",": "0.167em", "thinspace": "0.167em", ":": "0.222em", ">": "0.222em", ";": "0.278em",
+	"!": "-0.167em", "negthinspace": "-0.167em", "enspace": "0.5em", "quad": "1em", "qquad": "2em",
+}
+
+func (t *textParser) saveText() {
+	if t.text.Len() == 0 {
+		return
+	}
+	n := internalText(t.text.String(), t.font)
+	n.SetProperty(resolvedFontScope, true)
+	t.nodes = append(t.nodes, n)
+	t.text.Reset()
+}
+
+func (t *textParser) next() (rune, bool) {
+	if t.pos >= len(t.source) {
+		return 0, false
+	}
+	r, size := utf8.DecodeRuneInString(t.source[t.pos:])
+	t.pos += size
+	return r, true
+}
+
+// command reads a control sequence after its backslash (TexParser.GetCS).
+func (t *textParser) command() string {
+	start := t.pos
+	for t.pos < len(t.source) && (t.source[t.pos]|0x20) >= 'a' && (t.source[t.pos]|0x20) <= 'z' {
+		t.pos++
+	}
+	if t.pos > start {
+		name := t.source[start:t.pos]
+		if t.pos < len(t.source) && t.source[t.pos] == ' ' {
+			t.pos++
+		}
+		return name
+	}
+	t.next()
+	return t.source[start:t.pos]
+}
+
+func (t *textParser) parse() error {
+	for {
+		r, ok := t.next()
+		if !ok {
+			t.saveText()
+			return nil
+		}
+		switch r {
+		case '\\':
+			if err := t.macro(t.command()); err != nil {
+				return err
+			}
+		case '$':
+			if err := t.math("$"); err != nil {
+				return err
+			}
+		case '%':
+			if end := strings.IndexByte(t.source[t.pos:], '\n'); end >= 0 {
+				t.pos += end + 1
+			} else {
+				t.pos = len(t.source)
+			}
+		case '^', '_':
+			return texError("MathModeOnly", "'%s' allowed only in math mode", string(r))
+		case '&', '#':
+			return texError("Misplaced", "'%s' can not be used here", string(r))
+		case '~', '\u00a0':
+			t.text.WriteRune('\u00a0')
+		case ' ', '\t', '\r', '\n':
+			t.text.WriteByte(' ')
+			t.source, t.pos = strings.TrimLeftFunc(t.source[t.pos:], internalTextSpace), 0
+		case '{':
+			t.fonts = append(t.fonts, t.font)
+		case '}':
+			if len(t.fonts) == 0 {
+				return texError("ExtraCloseMissingOpen", "Extra close brace or missing open brace")
+			}
+			t.saveText()
+			t.font = t.fonts[len(t.fonts)-1]
+			t.fonts = t.fonts[:len(t.fonts)-1]
+		case '`':
+			t.quote('`', "\u2018", "\u201c")
+		case '\'':
+			t.quote('\'', "\u2019", "\u201d")
+		default:
+			t.text.WriteRune(r)
+		}
+	}
+}
+
+func (t *textParser) quote(mark byte, single, double string) {
+	if t.pos < len(t.source) && t.source[t.pos] == mark {
+		t.pos++
+		single = double
+	}
+	t.text.WriteString(single)
+}
+
+func (t *textParser) macro(name string) error {
+	switch name {
+	case "(":
+		return t.math("\\(")
+	case "$", "_", "%", "{", "}", " ", "&", "#", "\\":
+		t.text.WriteString(name)
+		return nil
+	case "S":
+		t.text.WriteRune('§')
+		return nil
+	case "dagger":
+		t.text.WriteRune('†')
+		return nil
+	}
+	if width, ok := textSpacers[name]; ok {
+		t.saveText()
+		// The mstyle is not a token, so it takes no font from the text.
+		space := node("mstyle", setAttributes(node("mspace"), "width", width))
+		t.nodes = append(t.nodes, setAttributes(space, "scriptlevel", 0))
+		return nil
+	}
+	if font, ok := textFonts[name]; ok {
+		t.saveText()
+		t.font = font
+		return nil
+	}
+	if font, ok := textFontCommands[name]; ok {
+		sub := &parser{source: t.source, pos: t.pos, state: t.tex.state}
+		argument, _, err := sub.readArgument("\\"+name, false)
+		if err != nil {
+			return err
+		}
+		t.source, t.pos = "{\\"+font+" "+argument+"}"+t.source[sub.pos:], 0
+		return nil
+	}
+	return texError("UnsupportedTextMacro", "Command '\\%s' is not supported in text", name)
+}
+
+// math reads up to the closing delimiter matching open, "$" or "\(".
+func (t *textParser) math(open string) error {
+	t.saveText()
+	start, braces := t.pos, 0
+	for {
+		end := t.pos
+		r, ok := t.next()
+		if !ok {
+			return texError("MathNotTerminated", "Math-mode is not properly terminated")
+		}
+		found := ""
+		switch r {
+		case '\\':
+			if t.command() == ")" {
+				found = "\\("
+			}
+		case '$':
+			found = "$"
+		case '{':
+			braces++
+		case '}':
+			if braces == 0 {
+				return texError("ExtraCloseMissingOpen", "Extra close brace or missing open brace")
+			}
+			braces--
+		}
+		if found == open && braces == 0 {
+			inner, err := t.tex.parseInternalMath(t.source[start:end])
+			if err != nil {
+				return err
+			}
+			t.nodes = append(t.nodes, texAtom(inner, mml.TeXClassOrd))
+			return nil
+		}
+	}
 }
 
 func internalText(text, font string) *mml.Node {
@@ -126,28 +244,6 @@ func internalText(text, font string) *mml.Node {
 		n.Attributes.Set("mathvariant", font)
 	}
 	return n
-}
-
-func internalReferencePrefix(text string) int {
-	index := 0
-	if strings.HasPrefix(text, "eqref") {
-		index = 5
-	} else if strings.HasPrefix(text, "ref") {
-		index = 3
-	} else {
-		return 0
-	}
-	for index < len(text) {
-		r, size := utf8.DecodeRuneInString(text[index:])
-		if !internalTextSpace(r) {
-			break
-		}
-		index += size
-	}
-	if index < len(text) && text[index] == '{' {
-		return index + 1
-	}
-	return 0
 }
 
 // JavaScript whitespace includes BOM and excludes NEL.

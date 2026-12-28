@@ -31,7 +31,7 @@ func (p *parser) mathLap(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	padded := setAttributes(node("mpadded", arg), map[string]any{"width": 0})
+	padded := setAttributes(node("mpadded", arg), "width", 0)
 	if strings.HasSuffix(name, "llap") {
 		padded.Attributes.Set("lspace", "-1width")
 	} else if strings.HasSuffix(name, "clap") {

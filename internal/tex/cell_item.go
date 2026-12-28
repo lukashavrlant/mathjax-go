@@ -63,7 +63,7 @@ func (item *cellItem) saveEnvironment(p *parser) {
 func (item *cellItem) spaces() []*mml.Node {
 	var nodes []*mml.Node
 	if item.spacing != "" {
-		nodes = append(nodes, setAttributes(node("mspace"), map[string]any{"depth": item.spacing}))
+		nodes = append(nodes, setAttributes(node("mspace"), "depth", item.spacing))
 	}
-	return append(nodes, setAttributes(node("mspace"), map[string]any{"linebreak": "newline"}))
+	return append(nodes, setAttributes(node("mspace"), "linebreak", "newline"))
 }

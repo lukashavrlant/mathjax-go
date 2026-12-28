@@ -56,9 +56,6 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 			return nodes, err
 		}
 	}
-	if nodes, handled, err := p.physicsCommand(name, after); handled {
-		return nodes, err
-	}
 	if nodes, handled, err := p.amscdCommand(name); handled {
 		return nodes, err
 	}
@@ -69,7 +66,7 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 		return nil, unsupportedHFill(name)
 	}
 	if name == "\n" {
-		return []*mml.Node{setAttributes(node("mspace"), map[string]any{"linebreak": "newline"})}, nil
+		return []*mml.Node{setAttributes(node("mspace"), "linebreak", "newline")}, nil
 	}
 	if p.state.augmentedPackages {
 		switch name {
@@ -127,7 +124,7 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 			text := map[string]string{"injlim": "inj\u2006lim", "projlim": "proj\u2006lim"}[name]
 			return []*mml.Node{p.namedOperator(text)}, nil
 		}
-		if name == "gcd" || name == "lim" || name == "liminf" || name == "limsup" || name == "max" || name == "min" || name == "sup" || name == "inf" {
+		if name == "det" || name == "Pr" || name == "gcd" || name == "lim" || name == "liminf" || name == "limsup" || name == "max" || name == "min" || name == "sup" || name == "inf" {
 			return []*mml.Node{p.namedOperator(function)}, nil
 		}
 		fn := token("mi", function)
@@ -182,9 +179,9 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 	case "backslash":
 		return []*mml.Node{p.token("mo", "∖")}, nil
 	case "Vert":
-		return []*mml.Node{p.operator("‖", mml.TeXClassOrd, map[string]any{"fence": false, "stretchy": false})}, nil
+		return []*mml.Node{p.operator("‖", mml.TeXClassOrd, "fence", false, "stretchy", false)}, nil
 	case "vert":
-		return []*mml.Node{p.operator("|", mml.TeXClassOrd, map[string]any{"fence": false, "stretchy": false})}, nil
+		return []*mml.Node{p.operator("|", mml.TeXClassOrd, "fence", false, "stretchy", false)}, nil
 	case "frac":
 		return p.fraction(name, "")
 	case "dfrac":
@@ -259,7 +256,7 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 		return p.mathClass(name)
 	case "injlim", "projlim":
 		text := map[string]string{"injlim": "inj\u2006lim", "projlim": "proj\u2006lim"}[name]
-		op := p.operator(text, mml.TeXClassOp, map[string]any{"movablelimits": true})
+		op := p.operator(text, mml.TeXClassOp, "movablelimits", true)
 		op.SetProperty("movesupsub", true)
 		return []*mml.Node{op}, nil
 
@@ -309,7 +306,7 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 		if err != nil {
 			return nil, err
 		}
-		return []*mml.Node{setAttributes(node("menclose", content...), map[string]any{"notation": "box"})}, nil
+		return []*mml.Node{setAttributes(node("menclose", content...), "notation", "box")}, nil
 	case "framebox":
 		return p.frameBox(name)
 
@@ -390,7 +387,7 @@ func (p *parser) commandNodes(name string, after **derivativeAutoOpen) ([]*mml.N
 		if err != nil {
 			return nil, err
 		}
-		return []*mml.Node{setAttributes(node("mstyle", forcedRow(nil, true)), map[string]any{"mathcolor": color})}, nil
+		return []*mml.Node{setAttributes(node("mstyle", forcedRow(nil, true)), "mathcolor", color)}, nil
 	case "noalign", "notag", "nonumber", "nolimits", "limits", "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle":
 		return nil, nil
 	}
@@ -423,7 +420,7 @@ func lookupExtensionSymbol(name string) (*mml.Node, bool) {
 }
 
 func space(width string) *mml.Node {
-	n := setAttributes(node("mspace"), map[string]any{"width": width})
+	n := setAttributes(node("mspace"), "width", width)
 	n.Flags.Spacelike = true
 	return n
 }
@@ -432,7 +429,7 @@ func space(width string) *mml.Node {
 // That is observable under declarations such as \Huge and in scripts: the
 // mspace inherits mathsize but does not shrink with the surrounding level.
 func spacer(width string) *mml.Node {
-	return setAttributes(node("mstyle", space(width)), map[string]any{"scriptlevel": 0})
+	return setAttributes(node("mstyle", space(width)), "scriptlevel", 0)
 }
 
 func (p *parser) fraction(name, style string) ([]*mml.Node, error) {
@@ -460,7 +457,7 @@ func (p *parser) binomial(name, style string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	frac := setAttributes(node("mfrac", numerator, denominator), map[string]any{"linethickness": "0"})
+	frac := setAttributes(node("mfrac", numerator, denominator), "linethickness", "0")
 	// AMS Genfrac uses string zero, fixedFence, then an optional style
 	// around the entire fenced expression (including its MathChoice fences).
 	frac.SetProperty("withDelims", true)
@@ -540,10 +537,8 @@ func (p *parser) continuedFraction(name string) ([]*mml.Node, error) {
 		return nil, err
 	}
 	strutStyle := func(arg *mml.Node) *mml.Node {
-		strut := setAttributes(node("mpadded", node("mrow")), map[string]any{
-			"width": "0", "height": "8.6pt", "depth": "3pt",
-		})
-		styled := setAttributes(node("mstyle", texAtom(arg, mml.TeXClassOrd)), map[string]any{"displaystyle": false, "scriptlevel": 0})
+		strut := setAttributes(node("mpadded", node("mrow")), "height", "8.6pt", "depth", "3pt", "width", 0)
+		styled := setAttributes(node("mstyle", texAtom(arg, mml.TeXClassOrd)), "displaystyle", false, "scriptlevel", 0)
 		return node("mrow", strut, styled)
 	}
 	frac := node("mfrac", strutStyle(numerator), strutStyle(denominator))
@@ -688,7 +683,7 @@ func (p *parser) accent(name string) ([]*mml.Node, error) {
 		return nil, err
 	}
 	wide := strings.HasPrefix(name, "wide")
-	accent := p.operator(accentCharacters[name], mml.TeXClassOrd, map[string]any{"accent": true, "stretchy": wide})
+	accent := setAttributes(p.token("mo", accentCharacters[name]), "accent", true, "stretchy", wide)
 	ambientFontToken(accent)
 	// BaseMethods.Accent passes mathaccent through NodeUtil's property layer.
 	// SVGmo uses that internal marker to zero the accent width and translate
@@ -738,7 +733,7 @@ func (p *parser) underOver(name string) ([]*mml.Node, error) {
 	case "overleftarrow", "underleftarrow":
 		char = "←"
 	}
-	mark := p.operator(char, mml.TeXClassOrd, map[string]any{"stretchy": stretchy})
+	mark := setAttributes(p.token("mo", char), "stretchy", stretchy, "accent", true)
 	if name == "overbrace" || name == "underbrace" {
 		// The parser represents inline movable limits as side scripts. Restore
 		// their under/over form for ParseUtil.underOver's brace normalization;
@@ -796,12 +791,11 @@ func (p *parser) underOver(name string) ([]*mml.Node, error) {
 		// MathJax's UnderOver(..., stack=true) keeps the brace inside an OP
 		// atom. A following script labels the whole brace instead of replacing
 		// its accent or being rejected as a duplicate exponent/subscript.
-		mark.Attributes.Set("accent", true)
-		kind, accent := "mover", "accent"
+		kind := "mover"
 		if under {
-			kind, accent = "munder", "accentunder"
+			kind = "munder"
 		}
-		stack := texAtom(setAttributes(node(kind, base, mark), map[string]any{accent: true}), mml.TeXClassOp)
+		stack := texAtom(node(kind, base, mark), mml.TeXClassOp)
 		stack.SetProperty("movesupsub", true)
 		stack.SetProperty("subsupOK", true)
 		return []*mml.Node{stack}, nil
@@ -809,11 +803,11 @@ func (p *parser) underOver(name string) ([]*mml.Node, error) {
 	checkMovableLimits(base)
 	base = p.normalizeDecorationBase(base)
 	if under {
-		decoration := setAttributes(node("munder", base, mark), map[string]any{"accentunder": true})
+		decoration := node("munder", base, mark)
 		decoration.SetProperty("subsupOK", true)
 		return []*mml.Node{decoration}, nil
 	}
-	decoration := setAttributes(node("mover", base, mark), map[string]any{"accent": true})
+	decoration := node("mover", base, mark)
 	decoration.SetProperty("subsupOK", true)
 	return []*mml.Node{decoration}, nil
 }
@@ -885,7 +879,7 @@ func (p *parser) underSet(name string) ([]*mml.Node, error) {
 	if under.Kind == "mo" {
 		under.Attributes.Set("accent", false)
 	}
-	return []*mml.Node{setAttributes(node("munder", base, under), map[string]any{"accentunder": false})}, nil
+	return []*mml.Node{node("munder", base, under)}, nil
 }
 
 func (p *parser) overUnderSet(name string) ([]*mml.Node, error) {
@@ -908,7 +902,7 @@ func (p *parser) overUnderSet(name string) ([]*mml.Node, error) {
 	if under.Kind == "mo" {
 		under.Attributes.Set("accent", false)
 	}
-	return []*mml.Node{setAttributes(node("munderover", base, under, over), map[string]any{"accent": false, "accentunder": false})}, nil
+	return []*mml.Node{node("munderover", base, under, over)}, nil
 }
 
 // checkMovableLimits ports ParseUtil.checkMovableLimits. Only the direct base's
@@ -963,7 +957,7 @@ func (p *parser) xArrow(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	arrow := p.operator(arrowCharacters[name], mml.TeXClassRel, map[string]any{"stretchy": true})
+	arrow := p.operator(arrowCharacters[name], mml.TeXClassRel, "stretchy", true)
 	if hasBelow {
 		below, err := p.parseArgumentString(belowRaw)
 		if err != nil {
@@ -1024,7 +1018,7 @@ func (p *parser) operatorName(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := p.operator(strings.TrimSpace(raw), mml.TeXClassOp, map[string]any{"mathvariant": "normal", "movablelimits": star})
+	n := p.operator(strings.TrimSpace(raw), mml.TeXClassOp, "mathvariant", "normal", "movablelimits", star)
 	n.SetProperty("movesupsub", star)
 	return []*mml.Node{n}, nil
 }
@@ -1081,10 +1075,10 @@ func (p *parser) phantom(name string) ([]*mml.Node, error) {
 	}
 	phantom := node("mphantom", arg)
 	if name == "hphantom" {
-		return []*mml.Node{texAtom(setAttributes(node("mpadded", phantom), map[string]any{"height": 0, "depth": 0}), mml.TeXClassOrd)}, nil
+		return []*mml.Node{texAtom(setAttributes(node("mpadded", phantom), "height", 0, "depth", 0), mml.TeXClassOrd)}, nil
 	}
 	if name == "vphantom" {
-		return []*mml.Node{texAtom(setAttributes(node("mpadded", phantom), map[string]any{"width": 0}), mml.TeXClassOrd)}, nil
+		return []*mml.Node{texAtom(setAttributes(node("mpadded", phantom), "width", 0), mml.TeXClassOrd)}, nil
 	}
 	return []*mml.Node{texAtom(phantom, mml.TeXClassOrd)}, nil
 }
@@ -1098,14 +1092,14 @@ func (p *parser) smash(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	attrs := map[string]any{}
+	var attrs []any
 	if option == "" || option == "t" {
-		attrs["height"] = 0
+		attrs = append(attrs, "height", 0)
 	}
 	if option == "" || option == "b" {
-		attrs["depth"] = 0
+		attrs = append(attrs, "depth", 0)
 	}
-	return []*mml.Node{texAtom(setAttributes(node("mpadded", arg), attrs), mml.TeXClassOrd)}, nil
+	return []*mml.Node{texAtom(setAttributes(node("mpadded", arg), attrs...), mml.TeXClassOrd)}, nil
 }
 
 func (p *parser) lap(name string) ([]*mml.Node, error) {
@@ -1220,8 +1214,8 @@ func (p *parser) moveLeftRight(name string) ([]*mml.Node, error) {
 	}
 	p.commandPosition = &positionItem{
 		name:  name,
-		left:  setAttributes(node("mspace"), map[string]any{"width": amount}),
-		right: setAttributes(node("mspace"), map[string]any{"width": opposite}),
+		left:  setAttributes(node("mspace"), "width", amount),
+		right: setAttributes(node("mspace"), "width", opposite),
 	}
 	return nil, nil
 }
@@ -1254,9 +1248,9 @@ func (p *parser) rule(name string) ([]*mml.Node, error) {
 	if color == "" {
 		color = "black"
 	}
-	space := setAttributes(node("mspace"), map[string]any{"width": width, "height": height, "mathbackground": color})
+	space := setAttributes(node("mspace"), "width", width, "height", height, "mathbackground", color)
 	if voffset != "" {
-		padded := setAttributes(node("mpadded", space), map[string]any{"voffset": voffset})
+		padded := setAttributes(node("mpadded", space), "voffset", voffset)
 		if strings.HasPrefix(voffset, "-") {
 			padded.Attributes.Set("height", voffset)
 			padded.Attributes.Set("depth", "+"+voffset[1:])
@@ -1400,7 +1394,7 @@ func (p *parser) textColor(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []*mml.Node{setAttributes(node("mstyle", math), map[string]any{"mathcolor": color})}, nil
+	return []*mml.Node{setAttributes(node("mstyle", math), "mathcolor", color)}, nil
 }
 
 func (p *parser) defineColor(name string) error {
@@ -1444,7 +1438,7 @@ func (p *parser) colorBox(name string, framed bool) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, translateColorError(err)
 	}
-	box := setAttributes(node("mpadded", content...), map[string]any{"mathbackground": background})
+	box := setAttributes(node("mpadded", content...), "mathbackground", background)
 	for _, attribute := range texcolor.PaddingProperties("5px") {
 		box.Attributes.Set(attribute.Name, attribute.Value)
 	}
@@ -1815,8 +1809,8 @@ func physicsNabla() *mml.Node {
 	return physicsNablaWithOperator(operator)
 }
 
-func physicsNablaWithOperator(makeOperator func(string, mml.TeXClass, map[string]any) *mml.Node) *mml.Node {
-	inner := texAtom(makeOperator("∇", mml.TeXClassOrd, map[string]any{"mathvariant": "bold"}), mml.TeXClassOrd)
+func physicsNablaWithOperator(makeOperator func(string, mml.TeXClass, ...any) *mml.Node) *mml.Node {
+	inner := texAtom(makeOperator("∇", mml.TeXClassOrd, "mathvariant", "bold"), mml.TeXClassOrd)
 	return texAtom(inner, mml.TeXClassOrd)
 }
 

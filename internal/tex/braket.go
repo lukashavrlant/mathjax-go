@@ -79,11 +79,11 @@ func (p *parser) braket(name string) ([]*mml.Node, error) {
 func (p *parser) braketBar() []*mml.Node {
 	owner := p.braketOwner
 	if owner == nil || owner.barmax >= 0 && owner.barcount >= owner.barmax {
-		return []*mml.Node{p.operator("∥", mml.TeXClassOrd, map[string]any{"stretchy": false})}
+		return []*mml.Node{p.operator("∥", mml.TeXClassOrd, "stretchy", false)}
 	}
 	if !owner.stretchy {
 		// Fixed sets do not increment barcount.
-		return []*mml.Node{setAttributes(p.token("mo", "∥"), map[string]any{"stretchy": false, "braketbar": true})}
+		return []*mml.Node{setAttributes(p.token("mo", "∥"), "stretchy", false, "braketbar", true)}
 	}
 	closing := texAtom(row(nil, true), mml.TeXClassClose)
 	// Delivering CLOSE completes a single owner before the bar is created.
@@ -94,6 +94,6 @@ func (p *parser) braketBar() []*mml.Node {
 		p.braketOwner = nil
 	}
 	owner.barcount++
-	bar := setAttributes(p.token("mo", "∥"), map[string]any{"stretchy": true, "braketbar": true})
+	bar := setAttributes(p.token("mo", "∥"), "stretchy", true, "braketbar", true)
 	return []*mml.Node{closing, bar, texAtom(row(nil, true), mml.TeXClassOpen)}
 }

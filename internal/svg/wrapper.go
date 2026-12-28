@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/d2lang/mathjax-go/internal/font"
@@ -945,10 +946,45 @@ func isCJK(codepoint rune) bool {
 	}
 }
 
+// character is a character of the font prepared for output. Decoding an outline is slow and
+// a site uses only a few hundred of them, so each one is kept for the whole run.
+type character struct {
+	codepoint rune // after RemapCodepoint
+	known     bool
+	glyph     font.Glyph
+	code      string
+	id        string
+	path      string
+}
+
+type characterKey struct {
+	variant   font.Variant
+	codepoint rune
+}
+
+var characters sync.Map // characterKey → *character
+
+func findCharacter(variant font.Variant, codepoint rune) *character {
+	key := characterKey{variant, codepoint}
+	if c, ok := characters.Load(key); ok {
+		return c.(*character)
+	}
+	c := &character{codepoint: font.RemapCodepoint(variant, codepoint)}
+	if c.glyph, c.known = font.Lookup(variant, c.codepoint); c.known {
+		c.code = strings.ToUpper(strconv.FormatInt(int64(c.glyph.Codepoint), 16))
+		c.id = "MJX-TEX-" + variantCacheIDs[variant] + "-" + c.code
+		if c.glyph.Path != "" {
+			c.path = "M" + c.glyph.Path + "Z"
+		}
+	}
+	shared, _ := characters.LoadOrStore(key, c)
+	return shared.(*character)
+}
+
 func (w *wrapper) placeChar(codepoint rune, x, y float64, parent *Element, variant font.Variant) float64 {
-	codepoint = font.RemapCodepoint(variant, codepoint)
-	glyph, ok := font.Lookup(variant, codepoint)
-	if !ok {
+	char := findCharacter(variant, codepoint)
+	codepoint, glyph := char.codepoint, char.glyph
+	if !char.known {
 		text := w.unknownText(string(codepoint), variant)
 		parent.Append(text)
 		w.place(x, y, text)
@@ -958,7 +994,7 @@ func (w *wrapper) placeChar(codepoint rune, x, y float64, parent *Element, varia
 		return .6
 	}
 	if glyph.Content != "" {
-		group := NewElement("g").SetAttr("data-c", strings.ToUpper(strconv.FormatInt(int64(glyph.Codepoint), 16)))
+		group := NewElement("g").SetAttr("data-c", char.code)
 		parent.Append(group)
 		w.place(x, y, group)
 		offset := 0.0
@@ -967,13 +1003,10 @@ func (w *wrapper) placeChar(codepoint rune, x, y float64, parent *Element, varia
 		}
 		return glyph.Metrics.Width
 	}
-	path := ""
-	if glyph.Path != "" {
-		path = "M" + glyph.Path + "Z"
-	}
-	element := NewElement("path").
-		SetAttr("data-c", strings.ToUpper(strconv.FormatInt(int64(glyph.Codepoint), 16))).
-		SetAttr("d", path)
+	w.renderer.useGlyph(char.id, char.path)
+	element := NewElement("use").
+		SetAttr("data-c", char.code).
+		SetAttr("xlink:href", "#"+char.id)
 	parent.Append(element)
 	w.place(x, y, element)
 	return glyph.Metrics.Width

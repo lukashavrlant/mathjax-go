@@ -296,7 +296,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 				pendingFunction = false
 				outputs := finalItems(function)
 				if !suppressesFunctionApplication(incoming.node) {
-					outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone, nil)})
+					outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone)})
 				}
 				outputs = append(outputs, incoming)
 				items = append(outputs, items...)
@@ -329,7 +329,7 @@ func (p *parser) parseRowContinuation(terminator byte, stopRight, infixPending b
 		pendingFunction = false
 		outputs := finalItems(function)
 		if apply && len(function) != 0 {
-			outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone, nil)})
+			outputs = append(outputs, finalItem{node: p.operator("\u2061", mml.TeXClassNone)})
 		}
 		deliverFinal(outputs)
 	}
@@ -1122,7 +1122,7 @@ func (p *parser) parseCharacter() *mml.Node {
 		start := p.pos - 1
 		if number := ordinaryNumberPattern.FindString(p.source[start:]); number != "" {
 			p.pos = start + len(number)
-			text := strings.NewReplacer("{", "", "}", "").Replace(number)
+			text := strings.ReplaceAll(strings.ReplaceAll(number, "{", ""), "}", "")
 			return ambientFontToken(token("mn", text))
 		}
 		// ParseMethods.digit uses getFontDef even when matching fails. Unlike
@@ -1168,8 +1168,9 @@ func (p *parser) parseCharacter() *mml.Node {
 	if r == ':' {
 		return p.mathtoolsCenterColon(true, false, false)
 	}
-	if r == ')' || r == ']' || r == '|' {
-		return setAttributes(p.token("mo", string(r)), map[string]any{"stretchy": false})
+	// matweb: bez physics je svislice BraketMethods.Bar a závorky jdou přes Other.
+	if r == '|' {
+		return p.operator("|", mml.TeXClassOrd, "stretchy", false)
 	}
 	text := string(r)
 	if r == '-' {
@@ -1876,9 +1877,9 @@ func fenced(open string, content *mml.Node, close string, stretchy bool) *mml.No
 	return fencedWithOperator(open, content, close, stretchy, operator)
 }
 
-func fencedWithOperator(open string, content *mml.Node, close string, stretchy bool, makeOperator func(string, mml.TeXClass, map[string]any) *mml.Node) *mml.Node {
+func fencedWithOperator(open string, content *mml.Node, close string, stretchy bool, makeOperator func(string, mml.TeXClass, ...any) *mml.Node) *mml.Node {
 	children := make([]*mml.Node, 0, 3)
-	openNode := makeOperator(open, mml.TeXClassOpen, nil)
+	openNode := makeOperator(open, mml.TeXClassOpen)
 	openNode.Attributes.Set("fence", true)
 	openNode.Attributes.Set("stretchy", stretchy)
 	openNode.Attributes.Set("symmetric", true)
@@ -1888,7 +1889,7 @@ func fencedWithOperator(open string, content *mml.Node, close string, stretchy b
 	} else {
 		children = append(children, content)
 	}
-	closeNode := makeOperator(close, mml.TeXClassClose, nil)
+	closeNode := makeOperator(close, mml.TeXClassClose)
 	closeNode.Attributes.Set("fence", true)
 	closeNode.Attributes.Set("stretchy", stretchy)
 	closeNode.Attributes.Set("symmetric", true)

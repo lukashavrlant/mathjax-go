@@ -1,3 +1,5 @@
+> Fork of [d2lang/mathjax-go](https://github.com/d2lang/mathjax-go) used by matweb.cz. The API below is upstream's; what is different here: [CHANGES.md](CHANGES.md).
+
 # mathjax-go
 
 `mathjax-go` is a native Go port of the MathJax 3.2.2 TeX-to-SVG pipeline used

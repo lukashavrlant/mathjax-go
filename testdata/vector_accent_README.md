@@ -1,7 +1,0 @@
-# Ordinary vector accent references
-
-`generate_vector_accents.cjs` loads the unmodified SHA-pinned MathJax3.2.2 assets embedded in D2 v0.8.1. It uses a fresh VM for every expression/mode and records complete SVG hashes and dimensions derived from serialized ex sizes. The optional third argument saves the actual original SVG files. The44 cases cover short/long vec bases, bold/Physics scopes and aliases, nested/script vectors, the combined annotated brace formula, and ordinary/wide/over-arrow controls.
-
-All44 actual SVG outputs and display-mode measurements must exactly match the primary references. D046 corrected the four widehat/widetilde controls; D047 corrected the cached base-height mutation that affected both combined-brace cases. Their former baseline qualifications and original failures remain in historical review evidence. The obsolete residual file is removed. No coordinate fitting, SVG normalization or tolerance is used.
-
-The one-line production correction follows BaseMappings.vec and BaseMethods.Accent at MathJax commit ad8f5c21cb810236551da8c6512ba733e67357ee: ordinary vec omits the stretchy flag, so Accent writes false; widehat/widetilde explicitly pass true. Dedicated compiler controls require that exact boolean policy. The inherited96-case Physics suite now enforces all96 complete SVGs and exact vec stretchy attributes: its former six D045 rendering exceptions and vec-tree qualification are removed. Only inherited non-rendering mover/mstyle metadata qualifications remain.

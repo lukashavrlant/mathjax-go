@@ -20,8 +20,8 @@ func (p *parser) token(kind, text string) *mml.Node {
 	return p.noteMO(token(kind, text))
 }
 
-func (p *parser) operator(text string, class mml.TeXClass, attributes map[string]any) *mml.Node {
-	return p.noteMO(operator(text, class, attributes))
+func (p *parser) operator(text string, class mml.TeXClass, attributes ...any) *mml.Node {
+	return p.noteMO(operator(text, class, attributes...))
 }
 
 // ParseUtil.copyNode registers the copied tree in preorder immediately after

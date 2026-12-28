@@ -126,24 +126,7 @@ var functionNames = func() map[string]string {
 		"sinh": "sinh", "sup": "sup", "tan": "tan", "tanh": "tanh",
 		"injlim": "inj lim", "projlim": "proj lim",
 	}
-	// Physics' NamedFn mappings use the command name by default or an explicit id.
-	// They do not use Expression's optional exponent or automatic fences.
-	for _, sourceMap := range mjSourcePhysicsMaps {
-		if sourceMap.Kind != mjSourceCommandMap || sourceMap.Name != "Physics-expressions-macros" {
-			continue
-		}
-		for _, entry := range sourceMap.Entries {
-			handler, args, ok := sourceHandler(entry.Value)
-			if !ok || handler != "NamedFn" {
-				continue
-			}
-			if len(args) == 0 {
-				names[entry.Name] = entry.Name
-			} else if id, ok := args[0].(string); ok {
-				names[entry.Name] = id
-			}
-		}
-	}
+	// matweb: balíček physics náš MathJax nenačítá.
 	return names
 }()
 

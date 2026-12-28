@@ -152,41 +152,44 @@ func (e *Element) appendStyle(builder *strings.Builder) {
 	builder.WriteByte('"')
 }
 
-// String serializes e exactly once without indentation or a trailing newline.
-func (e *Element) String() string {
-	var builder strings.Builder
-	e.appendXML(&builder)
-	return builder.String()
-}
+// Write serializes e without indentation or a trailing newline.
+func (e *Element) Write(builder *strings.Builder) { e.appendXML(builder) }
+
+var (
+	textEscapes      = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	attributeEscapes = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;")
+)
 
 func escapeText(builder *strings.Builder, value string) {
-	for _, r := range value {
-		switch r {
-		case '&':
-			builder.WriteString("&amp;")
-		case '<':
-			builder.WriteString("&lt;")
-		case '>':
-			builder.WriteString("&gt;")
-		default:
-			builder.WriteRune(r)
-		}
+	if strings.ContainsAny(value, "&<>") {
+		value = textEscapes.Replace(value)
 	}
+	builder.WriteString(value)
 }
 
 func escapeAttribute(builder *strings.Builder, value string) {
-	for _, r := range value {
-		switch r {
-		case '&':
-			builder.WriteString("&amp;")
-		case '"':
-			builder.WriteString("&quot;")
-		case '<':
-			builder.WriteString("&lt;")
-		case '>':
-			builder.WriteString("&gt;")
-		default:
-			builder.WriteRune(r)
+	if strings.ContainsAny(value, `&"<>`) {
+		value = attributeEscapes.Replace(value)
+	}
+	builder.WriteString(value)
+}
+
+// Attr returns an attribute value or "".
+func (e *Element) Attr(name string) string {
+	for _, attribute := range e.Attributes {
+		if attribute.Name == name {
+			return attribute.Value
 		}
 	}
+	return ""
+}
+
+// Style returns a CSS declaration or "".
+func (e *Element) Style(name string) string {
+	for _, style := range e.Styles {
+		if style.Name == name {
+			return style.Value
+		}
+	}
+	return ""
 }

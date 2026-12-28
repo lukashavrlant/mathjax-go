@@ -14,10 +14,12 @@
 package tex
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/d2lang/mathjax-go/internal/mml"
+	"github.com/d2lang/mathjax-go/internal/ordered"
 )
 
 func (p *parser) beginEnvironment(name string) ([]*mml.Node, error) {
@@ -56,9 +58,6 @@ func (p *parser) beginEnvironment(name string) ([]*mml.Node, error) {
 		if nodes, handled, err := p.empheqEnvironment(environment); handled {
 			return nodes, err
 		}
-	}
-	if nodes, handled, err := p.physicsEnvironment(environment); handled {
-		return nodes, err
 	}
 	if nodes, handled, err := p.amscdEnvironment(environment); handled {
 		return nodes, err
@@ -634,6 +633,19 @@ func (p *parser) completeArrayAlignment(alignment string) (string, error) {
 	return alignment, err
 }
 
+// moveFirst puts the given keys, when present, before the others.
+func moveFirst(attributes *ordered.Map[mml.Property], first ...string) {
+	rest := slices.DeleteFunc(slices.Clone(attributes.Keys()), func(name string) bool {
+		return slices.Contains(first, name)
+	})
+	for _, name := range slices.Concat(first, rest) {
+		if value, ok := attributes.Get(name); ok {
+			attributes.Delete(name)
+			attributes.Set(name, value)
+		}
+	}
+}
+
 func applyColumnSpec(table *mml.Node, specification string) *mml.Node {
 	var aligns []string
 	// BaseMethods.Array first filters the specification, with a leading c
@@ -659,7 +671,10 @@ func applyColumnSpec(table *mml.Node, specification string) *mml.Node {
 	}
 	// BaseMethods.Array always materializes its alignment, including the
 	// empty string. Omitting it would inherit an enclosing table's alignment.
-	table.Attributes.Set("columnalign", strings.Join(aligns, " "))
+	explicit := table.Attributes.Explicit()
+	explicit.Set("columnalign", strings.Join(aligns, " "))
+	// BaseMethods.Array creates arraydef with these three first.
+	moveFirst(explicit, "columnalign", "columnspacing", "rowspacing")
 	var positions []byte
 	isRule := func(char byte) bool { return char == '|' || char == ':' }
 	for i := 0; i < len(syntax); i++ {

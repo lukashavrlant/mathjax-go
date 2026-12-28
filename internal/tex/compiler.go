@@ -11,7 +11,6 @@ import (
 	"errors"
 
 	"github.com/d2lang/mathjax-go/internal/mml"
-	"github.com/d2lang/mathjax-go/internal/pipeline"
 )
 
 const maxMacros = 1000
@@ -29,8 +28,6 @@ type Compiler struct {
 
 // NewCompiler constructs the fixed MathJax 3.2.2 compiler used by D2.
 func NewCompiler() *Compiler { return &Compiler{} }
-
-var _ pipeline.Compiler = (*Compiler)(nil)
 
 // Compile parses one TeX expression and wraps the result in MathJax's math
 // node. Display mode is represented by the explicit display="block"
@@ -94,7 +91,7 @@ func (c *Compiler) Compile(source string, display bool) (*mml.Node, error) {
 }
 
 func mathError(message string, display bool) *mml.Node {
-	merror := setAttributes(node("merror", node("mtext", mml.NewText(message))), map[string]any{"data-mjx-error": message})
+	merror := setAttributes(node("merror", node("mtext", mml.NewText(message))), "data-mjx-error", message)
 	root := node("math", merror)
 	if display {
 		root.Attributes.Set("display", "block")

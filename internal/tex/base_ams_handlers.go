@@ -424,7 +424,7 @@ func (p *parser) amsXArrow(name string) ([]*mml.Node, error) {
 		return nil, err
 	}
 	size := amsArrowSizes[name]
-	arrow := p.operator(size.character, mml.TeXClassRel, nil)
+	arrow := p.operator(size.character, mml.TeXClassRel)
 	arrow.Attributes.Set("stretchy", true)
 	arrowStyle := node("mstyle", arrow)
 	arrowStyle.Attributes.Set("scriptlevel", 0)

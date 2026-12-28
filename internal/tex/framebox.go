@@ -43,6 +43,6 @@ func (p *parser) frameBox(name string) ([]*mml.Node, error) {
 		padded.Attributes.Set("data-align", align)
 		content = []*mml.Node{padded}
 	}
-	box := setAttributes(node("menclose", content...), map[string]any{"notation": "box"})
+	box := setAttributes(node("menclose", content...), "notation", "box")
 	return []*mml.Node{texAtom(box, mml.TeXClassOrd)}, nil
 }

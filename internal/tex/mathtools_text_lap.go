@@ -20,7 +20,7 @@ func (p *parser) textLap(name string) ([]*mml.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	padded := setAttributes(node("mpadded", content...), map[string]any{"width": 0})
+	padded := setAttributes(node("mpadded", content...), "width", 0)
 	switch name {
 	case "textllap":
 		padded.Attributes.Set("lspace", "-1width")

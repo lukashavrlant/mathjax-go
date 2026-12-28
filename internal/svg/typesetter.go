@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/d2lang/mathjax-go/internal/font"
 	"github.com/d2lang/mathjax-go/internal/jscompat"
 	"github.com/d2lang/mathjax-go/internal/layout"
 	"github.com/d2lang/mathjax-go/internal/mml"
@@ -23,9 +24,31 @@ type Typesetter struct{}
 // NewTypesetter constructs an SVG typesetter.
 func NewTypesetter() *Typesetter { return &Typesetter{} }
 
-var _ pipeline.Typesetter = (*Typesetter)(nil)
+// Glyph is one path of the page-wide glyph cache (fontCache: 'global').
+type Glyph struct{ ID, Path string }
+
+// variantCacheIDs is TeXFont.variantCacheIds of output/svg/fonts/tex.js.
+var variantCacheIDs = map[font.Variant]string{
+	font.Normal: "N", font.Bold: "B", font.Italic: "I", font.BoldItalic: "BI", font.DoubleStruck: "D",
+	font.Fraktur: "F", font.BoldFraktur: "BF", font.Script: "S", font.BoldScript: "BS",
+	font.SansSerif: "SS", font.BoldSansSerif: "BSS", font.SansSerifItalic: "SSI", font.SansSerifBoldItalic: "SSBI",
+	font.Monospace: "M", font.SmallOp: "SO", font.LargeOp: "LO", font.Size3: "S3", font.Size4: "S4",
+	font.TeXCalligraphic: "C", font.TeXBoldCalligraphic: "BC", font.TeXMathItalic: "MI",
+	font.TeXOldStyle: "OS", font.TeXBoldOldStyle: "BOS", font.TeXVariant: "V",
+}
+
+// useGlyph records the first use of a glyph, in order.
+func (r *renderer) useGlyph(id, path string) {
+	for _, glyph := range r.glyphs {
+		if glyph.ID == id {
+			return
+		}
+	}
+	r.glyphs = append(r.glyphs, Glyph{id, path})
+}
 
 type renderer struct {
+	glyphs   []Glyph
 	options  pipeline.Options
 	params   layout.Parameters
 	pxPerEm  float64
@@ -33,13 +56,13 @@ type renderer struct {
 	minWidth float64
 }
 
-// Typeset lays out root and returns D2's bare SVG element.
-func (t *Typesetter) Typeset(root *mml.Node, options pipeline.Options) (string, error) {
+// Typeset lays out root and returns the SVG element and the glyphs it uses.
+func (t *Typesetter) Typeset(root *mml.Node, options pipeline.Options) (*Element, []Glyph, error) {
 	if root == nil {
-		return "", fmt.Errorf("mathjax-go: typeset a nil MathML root")
+		return nil, nil, fmt.Errorf("mathjax-go: typeset a nil MathML root")
 	}
 	if err := options.Validate(); err != nil {
-		return "", err
+		return nil, nil, err
 	}
 	r := &renderer{
 		options: options,
@@ -90,7 +113,8 @@ func (t *Typesetter) Typeset(root *mml.Node, options pipeline.Options) (string, 
 	if r.minWidth != 0 && !math.IsNaN(r.minWidth) {
 		svg.SetStyle("min-width", r.ex(r.minWidth))
 	}
-	return svg.String(), nil
+	svg.SetAttr("xmlns:xlink", "http://www.w3.org/1999/xlink")
+	return svg, r.glyphs, nil
 }
 
 func (r *renderer) ex(value float64) string {

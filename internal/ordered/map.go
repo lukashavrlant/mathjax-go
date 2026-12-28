@@ -7,27 +7,39 @@
 package ordered
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // Map is an insertion-ordered map with string keys. Updating a key preserves
 // its original position; deleting and reinserting it appends it at the end.
 // The zero value is ready for use.
+//
+// Attribute sets hold a few entries, so a linear search beats a hash table and
+// makes Clone a single copy.
 type Map[V any] struct {
-	keys   []string
-	values map[string]V
+	entries []entry[V]
 }
 
-// New returns an initialized empty map.
-func New[V any]() *Map[V] {
-	return &Map[V]{values: make(map[string]V)}
+type entry[V any] struct {
+	key   string
+	value V
 }
 
-func (m *Map[V]) initialize() {
-	if m.values == nil {
-		m.values = make(map[string]V)
+// New returns an empty map.
+func New[V any]() *Map[V] { return &Map[V]{} }
+
+func (m *Map[V]) index(key string) int {
+	if m != nil {
+		for i := range m.entries {
+			if m.entries[i].key == key {
+				return i
+			}
+		}
 	}
+	return -1
 }
 
 // Len returns the number of entries.
@@ -35,74 +47,58 @@ func (m *Map[V]) Len() int {
 	if m == nil {
 		return 0
 	}
-	return len(m.values)
+	return len(m.entries)
 }
 
 // Has reports whether key is present.
-func (m *Map[V]) Has(key string) bool {
-	if m == nil {
-		return false
-	}
-	_, ok := m.values[key]
-	return ok
-}
+func (m *Map[V]) Has(key string) bool { return m.index(key) >= 0 }
 
 // Get returns the value and whether key is present.
 func (m *Map[V]) Get(key string) (V, bool) {
-	var zero V
-	if m == nil {
-		return zero, false
+	if i := m.index(key); i >= 0 {
+		return m.entries[i].value, true
 	}
-	v, ok := m.values[key]
-	return v, ok
+	var zero V
+	return zero, false
 }
 
 // Set inserts or updates key.
 func (m *Map[V]) Set(key string, value V) {
-	m.initialize()
-	if _, ok := m.values[key]; !ok {
-		m.keys = append(m.keys, key)
+	if i := m.index(key); i >= 0 {
+		m.entries[i].value = value
+		return
 	}
-	m.values[key] = value
+	m.entries = append(m.entries, entry[V]{key, value})
 }
 
 // Delete removes key and reports whether it was present.
 func (m *Map[V]) Delete(key string) bool {
-	if m == nil {
+	i := m.index(key)
+	if i < 0 {
 		return false
 	}
-	if _, ok := m.values[key]; !ok {
-		return false
-	}
-	delete(m.values, key)
-	for i, candidate := range m.keys {
-		if candidate == key {
-			copy(m.keys[i:], m.keys[i+1:])
-			m.keys = m.keys[:len(m.keys)-1]
-			break
-		}
-	}
+	m.entries = slices.Delete(m.entries, i, i+1)
 	return true
 }
 
 // Keys returns a copy of the keys in insertion order.
 func (m *Map[V]) Keys() []string {
-	if m == nil {
+	if m.Len() == 0 {
 		return nil
 	}
-	return append([]string(nil), m.keys...)
+	keys := make([]string, len(m.entries))
+	for i := range m.entries {
+		keys[i] = m.entries[i].key
+	}
+	return keys
 }
 
 // JavaScriptKeys returns keys in Object.keys order: canonical array indices
 // first in numeric order, then the remaining keys in insertion order.
 // Keys and Range retain insertion order for DOM attributes and other callers.
 func (m *Map[V]) JavaScriptKeys() []string {
-	if m == nil {
-		return nil
-	}
-	indices := make([]string, 0, len(m.keys))
-	other := make([]string, 0, len(m.keys))
-	for _, key := range m.keys {
+	var indices, other []string
+	for _, key := range m.Keys() {
 		value, err := strconv.ParseUint(key, 10, 32)
 		if err == nil && value < 1<<32-1 && strconv.FormatUint(value, 10) == key {
 			indices = append(indices, key)
@@ -110,21 +106,19 @@ func (m *Map[V]) JavaScriptKeys() []string {
 			other = append(other, key)
 		}
 	}
-	sort.Slice(indices, func(i, j int) bool {
-		left, _ := strconv.ParseUint(indices[i], 10, 32)
-		right, _ := strconv.ParseUint(indices[j], 10, 32)
-		return left < right
-	})
+	// Canonical indices order numerically by length, then by digits.
+	slices.SortFunc(indices, func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) })
 	return append(indices, other...)
 }
 
-// Range calls yield in insertion order until it returns false.
+// Range calls yield in insertion order until it returns false. The map may be
+// changed during the iteration, entries added meanwhile are not visited.
 func (m *Map[V]) Range(yield func(key string, value V) bool) {
 	if m == nil {
 		return
 	}
-	for _, key := range m.keys {
-		if !yield(key, m.values[key]) {
+	for _, e := range m.entries {
+		if !yield(e.key, e.value) {
 			return
 		}
 	}
@@ -132,13 +126,8 @@ func (m *Map[V]) Range(yield func(key string, value V) bool) {
 
 // Clone returns an independent shallow copy.
 func (m *Map[V]) Clone() *Map[V] {
-	clone := New[V]()
 	if m == nil {
-		return clone
+		return New[V]()
 	}
-	clone.keys = append(clone.keys, m.keys...)
-	for key, value := range m.values {
-		clone.values[key] = value
-	}
-	return clone
+	return &Map[V]{slices.Clone(m.entries)}
 }

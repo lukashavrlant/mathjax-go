@@ -32,14 +32,14 @@ type Attributes struct {
 	global    *ordered.Map[Property]
 }
 
-// NewAttributes constructs an attribute set. Inputs are cloned; nil inputs are
-// treated as empty maps.
+// NewAttributes constructs an attribute set. The defaults and global maps are
+// shared by all nodes and must not change afterwards; nil means empty.
 func NewAttributes(defaults, global *ordered.Map[Property]) *Attributes {
 	return &Attributes{
 		explicit:  ordered.New[Property](),
 		inherited: ordered.New[Property](),
-		defaults:  defaults.Clone(),
-		global:    global.Clone(),
+		defaults:  defaults,
+		global:    global,
 	}
 }
 
@@ -54,7 +54,7 @@ func (a *Attributes) SetList(list *ordered.Map[Property]) {
 	})
 }
 
-func lookup(layers []*ordered.Map[Property], name string) (Property, bool) {
+func lookup(name string, layers ...*ordered.Map[Property]) (Property, bool) {
 	for _, layer := range layers {
 		if value, ok := layer.Get(name); ok {
 			return value, true
@@ -65,7 +65,7 @@ func lookup(layers []*ordered.Map[Property], name string) (Property, bool) {
 
 // Get resolves explicit, inherited, default, and global layers in that order.
 func (a *Attributes) Get(name string) (Property, bool) {
-	value, ok := lookup([]*ordered.Map[Property]{a.explicit, a.inherited, a.defaults, a.global}, name)
+	value, ok := lookup(name, a.explicit, a.inherited, a.defaults, a.global)
 	if ok && isInherit(value) {
 		return a.global.Get(name)
 	}
@@ -80,12 +80,12 @@ func (a *Attributes) SetInherited(name string, value Property) { a.inherited.Set
 
 // GetInherited resolves the inherited layer and its default/global prototypes.
 func (a *Attributes) GetInherited(name string) (Property, bool) {
-	return lookup([]*ordered.Map[Property]{a.inherited, a.defaults, a.global}, name)
+	return lookup(name, a.inherited, a.defaults, a.global)
 }
 
 // GetDefault resolves the per-kind default and global layers.
 func (a *Attributes) GetDefault(name string) (Property, bool) {
-	return lookup([]*ordered.Map[Property]{a.defaults, a.global}, name)
+	return lookup(name, a.defaults, a.global)
 }
 
 // IsSet reports whether name is explicit or directly inherited.
@@ -109,10 +109,10 @@ func (a *Attributes) Explicit() *ordered.Map[Property] { return a.explicit }
 // Inherited returns the mutable inherited-attribute map.
 func (a *Attributes) Inherited() *ordered.Map[Property] { return a.inherited }
 
-// Defaults returns the per-kind default map.
+// Defaults returns the shared per-kind default map; callers must not change it.
 func (a *Attributes) Defaults() *ordered.Map[Property] { return a.defaults }
 
-// Globals returns the global math-attribute map.
+// Globals returns the shared global math-attribute map; callers must not change it.
 func (a *Attributes) Globals() *ordered.Map[Property] { return a.global }
 
 // Clone returns an independent shallow copy.
@@ -123,7 +123,7 @@ func (a *Attributes) Clone() *Attributes {
 	return &Attributes{
 		explicit:  a.explicit.Clone(),
 		inherited: a.inherited.Clone(),
-		defaults:  a.defaults.Clone(),
-		global:    a.global.Clone(),
+		defaults:  a.defaults,
+		global:    a.global,
 	}
 }

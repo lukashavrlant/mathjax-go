@@ -1,68 +1,75 @@
 // Copyright 2017-2022 The MathJax Consortium
 // SPDX-License-Identifier: Apache-2.0
-
-// Package mathjax converts TeX math to SVG without a JavaScript runtime.
 //
-// Its compatibility target is the custom MathJax 3.2.2 component embedded by
-// D2. Render uses that component's display-mode, 16-pixel em, 8-pixel ex, and
-// uncached-font-path defaults.
+// Upraveno pro matweb: místo samotného SVG vrací celý <mjx-container> i s přístupným MathML
+// a glyfy, které jsou na stránce společné. Všechny úpravy proti původnímu portu popisuje MATWEB.md.
+
+// Package mathjax vykresluje TeX jako MathJax 3.2.2 (SVG, fontCache: 'global') bez JavaScriptu.
 package mathjax
 
 import (
+	"errors"
 	"fmt"
-	"math"
-	"regexp"
-	"strconv"
+	"slices"
+	"strings"
 
+	"github.com/d2lang/mathjax-go/internal/mml"
 	"github.com/d2lang/mathjax-go/internal/pipeline"
 	"github.com/d2lang/mathjax-go/internal/svg"
 	"github.com/d2lang/mathjax-go/internal/tex"
 )
 
-// CompatibilityVersion is the upstream MathJax version whose behavior this
-// module preserves.
-const CompatibilityVersion = "3.2.2"
+// Glyph je tvar znaku sdílený všemi vzorci stránky.
+type Glyph = svg.Glyph
 
-var defaultPipeline = pipeline.Pipeline{
-	Compiler:   tex.NewCompiler(),
-	Typesetter: svg.NewTypesetter(),
+// Formula je vykreslený vzorec.
+type Formula struct {
+	HTML   string  // celý <mjx-container>
+	Glyphs []Glyph // použité glyfy v pořadí prvního použití
 }
 
-var svgDimensions = regexp.MustCompile(`<svg[^>]+width="([0-9.]+)ex" height="([0-9.]+)ex"[^>]+>`)
+var (
+	compiler   = tex.NewCompiler()
+	typesetter = svg.NewTypesetter()
+)
 
-// Render converts TeX to a bare SVG element using DefaultOptions. TeX syntax
-// errors are represented by MathJax-compatible merror SVG; non-nil errors
-// report an invalid option or an internal conversion failure.
-func Render(tex string) (string, error) {
-	return RenderWithOptions(tex, DefaultOptions())
-}
+// Render vykreslí vzorec, display znamená vzorec na samostatném řádku. Vzorec s chybou vrátí chybu.
+func Render(source string, display bool) (Formula, error) {
+	root, err := compiler.Compile(source, display)
+	if err != nil {
+		return Formula{}, err
+	}
+	if root == nil {
+		return Formula{}, errors.New("prázdný vzorec")
+	}
+	for _, node := range root.Find("merror") {
+		message, _ := node.Attributes.GetExplicit("data-mjx-error")
+		return Formula{}, fmt.Errorf("chyba ve vzorci: %v", message)
+	}
+	options := pipeline.DefaultOptions()
+	options.Display = display
+	element, glyphs, err := typesetter.Typeset(root, options)
+	if err != nil {
+		return Formula{}, err
+	}
+	element.SetAttr("aria-hidden", "true")
 
-// RenderWithOptions converts TeX to a bare SVG element. The returned string is
-// the equivalent of the inner HTML of MathJax's mjx-container. TeX syntax
-// errors are represented by MathJax-compatible merror SVG.
-func RenderWithOptions(tex string, options Options) (string, error) {
-	return defaultPipeline.Render(tex, options.pipelineOptions())
-}
-
-// Measure renders TeX with DefaultOptions and returns its rounded-up width and
-// height in pixels. It preserves D2's MathJax 3.2.2 measurement contract: the
-// serialized SVG dimensions are expressed in ex units and one ex is 8 pixels.
-func Measure(tex string) (width, height int, err error) {
-	svg, err := Render(tex)
-	if err != nil {
-		return 0, 0, err
+	var b strings.Builder
+	b.WriteString(`<mjx-container class="MathJax" jax="SVG"`)
+	inline := "inline"
+	if display {
+		b.WriteString(` display="true"`)
+		inline = "block"
 	}
-	matches := svgDimensions.FindStringSubmatch(svg)
-	if len(matches) != 3 {
-		return 0, 0, fmt.Errorf("mathjax-go: SVG dimensions not found")
+	b.WriteString(` style="`)
+	if width := element.Style("min-width"); width != "" && element.Attr("width") == "100%" {
+		b.WriteString("min-width: " + width + "; ")
 	}
-	widthEx, err := strconv.ParseFloat(matches[1], 64)
-	if err != nil {
-		return 0, 0, fmt.Errorf("mathjax-go: parse SVG width: %w", err)
-	}
-	heightEx, err := strconv.ParseFloat(matches[2], 64)
-	if err != nil {
-		return 0, 0, fmt.Errorf("mathjax-go: parse SVG height: %w", err)
-	}
-	return int(math.Ceil(widthEx * 8)), int(math.Ceil(heightEx * 8)), nil
+	b.WriteString(`position: relative;">`)
+	element.Write(&b)
+	b.WriteString(`<mjx-assistive-mml unselectable="on" display="` + inline + `">`)
+	mml.Serialize(&b, root)
+	b.WriteString(`</mjx-assistive-mml></mjx-container>`)
+	// Vzorec zůstává v paměti do konce buildu, proto bez rezervy, kterou si Builder nechává.
+	return Formula{HTML: strings.Clone(b.String()), Glyphs: slices.Clip(glyphs)}, nil
 }
